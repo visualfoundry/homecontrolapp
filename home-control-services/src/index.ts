@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { PORT, EISY_URLS, POLL_MS, NEXT_APP_URL, HCA_INTERNAL_KEY, HUE_ENABLED, ZIGBEE_ENABLED } from './config.js';
 import { startZigbee } from './zigbee.js';
-import { isBatterySilent, startBatteryCheck } from './battery-check.js';
+import { isBatterySilent, noteSensorActivity, startBatteryCheck } from './battery-check.js';
 import { startHueBridge, openLinkWindow, linkStatus } from './hue-bridge.js';
 import { getNodeStatus, getVariables, sendNodeCommand, setVariable } from './eisy-client.js';
 import { applyPatch, getSnapshot, subscribe } from './state-store.js';
@@ -607,6 +607,7 @@ async function pollEisy(eisyIdx: number): Promise<void> {
     if (entry.class === 'motion-sensor' && isBatterySilent(stateId)) {
       (state as Record<string, unknown>).lowBattery = true;
     }
+    noteSensorActivity(stateId, () => getSnapshot()[stateId] as Record<string, unknown> | undefined, state as Record<string, unknown>);
     applyPatch(stateId, state);
   }
 
@@ -619,7 +620,9 @@ async function pollEisy(eisyIdx: number): Promise<void> {
       if (!entry) continue;
       // Only apply if this entry's stored varType matches (avoids type-1/type-2 collisions)
       if (entry.varType !== undefined && entry.varType !== varType) continue;
-      applyPatch(stateId, varToState(entry.class, val));
+      const next = varToState(entry.class, val);
+      noteSensorActivity(stateId, () => getSnapshot()[stateId] as Record<string, unknown> | undefined, next as Record<string, unknown>);
+      applyPatch(stateId, next);
     }
   }
 }

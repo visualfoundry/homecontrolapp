@@ -15,10 +15,36 @@ const STALE_MS = 36 * 60 * 60 * 1000;
 
 let silent = new Set<string>();
 let reportAt = 0;
+/** Silent sensors heard from since the last report: the live evidence beats the daily check. */
+const heardSince = new Set<string>();
 
 /** True when WordPress's last check found this sensor's state id silent. */
 export function isBatterySilent(stateId: string): boolean {
-  return Date.now() - reportAt < STALE_MS && silent.has(stateId);
+  return Date.now() - reportAt < STALE_MS && silent.has(stateId) && !heardSince.has(stateId);
+}
+
+/**
+ * Call with a sensor's new state and a getter for its previous one. A flagged sensor whose motion or
+ * open value just changed has demonstrably spoken, so stop calling it silent
+ * now rather than at tomorrow's check. The next report is authoritative again.
+ */
+export function noteSensorActivity(
+  stateId: string,
+  getPrev: () => Record<string, unknown> | undefined,
+  next: Record<string, unknown>,
+): void {
+  // Cheap exit for the thousands of polls on healthy sensors; only a flagged
+  // one pays for fetching its previous state.
+  if (!silent.has(stateId) || heardSince.has(stateId)) return;
+  const prev = getPrev();
+  if (!prev) return;
+  for (const f of ['motion', 'open', 'on']) {
+    if (f in next && f in prev && next[f] !== prev[f]) {
+      heardSince.add(stateId);
+      console.log(`[battery-check] ${stateId} is active again — clearing silent flag`);
+      return;
+    }
+  }
 }
 
 async function refresh(): Promise<void> {
@@ -34,6 +60,7 @@ async function refresh(): Promise<void> {
     const next = new Set(body.devices.filter(d => d.status === 'silent').map(d => d.stateId));
     const added = [...next].filter(id => !silent.has(id));
     silent = next;
+    heardSince.clear();
     reportAt = Date.parse(body.checkedAt);
     if (added.length) console.log(`[battery-check] silent: ${added.join(', ')}`);
   } catch (err) {
