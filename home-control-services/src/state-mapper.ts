@@ -46,6 +46,10 @@ export interface DeviceEntry {
   // Variable fields (set by export-devices script after probing EISYs)
   varType?: 1 | 2;
   varId?: number;
+  // speaker: the state variable holding this zone's 0–100 volume. The entry's own
+  // variable is the zone's on/off flag; the EISY's "Amp N <Zone> Vol nnn" programs
+  // trigger on the volume variable and round it to the nearest 5 %.
+  volVarId?: number;
   // contact-battery: stateId of the contact-sensor variable to patch with lowBattery
   linkedStateId?: string;
   // harmony-device / harmony-hub: friendly name and the hub (room) it hangs off,

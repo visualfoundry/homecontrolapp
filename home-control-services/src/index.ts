@@ -623,6 +623,12 @@ async function pollEisy(eisyIdx: number): Promise<void> {
       // Only apply if this entry's stored varType matches (avoids type-1/type-2 collisions)
       if (entry.varType !== undefined && entry.varType !== varType) continue;
       const next = varToState(entry.class, val);
+      // A speaker zone's own variable is only its on/off flag; the volume lives
+      // in the paired variable on the same EISY.
+      if (entry.class === 'speaker' && entry.volVarId != null) {
+        next.on = val > 0;
+        next.vol = vars.get(entry.volVarId) ?? 0;
+      }
       noteSensorActivity(stateId, () => getSnapshot()[stateId] as Record<string, unknown> | undefined, next as Record<string, unknown>);
       applyPatch(stateId, next);
     }
@@ -845,14 +851,30 @@ app.post('/command', (req: Request, res: Response) => {
         // numeric value. Matches the per-class shapes varToState emits, so e.g.
         // a contact-sensor door sends { open } and a flag sends { on }.
         const boolField = body.patch?.on ?? body.patch?.open ?? body.patch?.locked;
+        const wantsVol = entry.class === 'speaker' && entry.volVarId != null
+          && typeof body.patch?.vol === 'number';
         const val = typeof boolField === 'boolean'
           ? (boolField ? 1 : 0)
           : typeof body.patch?.value === 'number'
             ? Math.round(body.patch.value as number)
             : 0;
-        console.log(`[command] var ${body.target} → ${baseUrl} vars/set/${entry.varType}/${entry.varId}/${val}`);
-        await setVariable(baseUrl, entry.varType, entry.varId, val);
-        console.log(`[command] var ${body.target} ✓`);
+        // A volume-only patch on a speaker must not touch the on/off flag — the
+        // default of 0 above would switch the zone off.
+        if (!wantsVol || boolField !== undefined) {
+          console.log(`[command] var ${body.target} → ${baseUrl} vars/set/${entry.varType}/${entry.varId}/${val}`);
+          await setVariable(baseUrl, entry.varType, entry.varId, val);
+          console.log(`[command] var ${body.target} ✓`);
+        }
+        if (wantsVol) {
+          const vol = Math.min(100, Math.max(0, Math.round(body.patch!.vol as number)));
+          // Switching a zone on also runs its On program, which sends Line after a
+          // 1 s wait; let that finish so the volume command is not sent into it.
+          const wasOn = (getSnapshot()[body.target] as { on?: boolean } | undefined)?.on === true;
+          if (boolField === true && !wasOn) await new Promise(r => setTimeout(r, 2500));
+          console.log(`[command] var ${body.target} vol → ${baseUrl} vars/set/${entry.varType}/${entry.volVarId}/${vol}`);
+          await setVariable(baseUrl, entry.varType, entry.volVarId!, vol);
+          console.log(`[command] var ${body.target} vol ✓`);
+        }
       }
       // Nothing refused it, so retire any warning still standing for this device.
       noteCommandOk(body.target);
