@@ -122,7 +122,14 @@ export function useSpotifyPlayer() {
       playerRef.current = player;
     };
 
-    if (typeof window !== 'undefined') {
+    // Spotify's Web Playback SDK cannot output audio on iPhone/iPad (WebKit has no
+    // usable EME path for it, in Safari or the home-screen app), yet it still
+    // registers a "This Device" that Spotify will happily start playing on —
+    // silently. Do not register it there; commands go to a real Connect device.
+    const isIOS = typeof navigator !== 'undefined'
+      && (/iPad|iPhone|iPod/.test(navigator.userAgent)
+          || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+    if (typeof window !== 'undefined' && !isIOS) {
       if (window.Spotify) {
         initPlayer();
       } else {
@@ -154,6 +161,10 @@ export function useSpotify(deviceId?: string | null) {
     isPlaying: false, progressMs: 0, track: null, device: null, context: null, loading: true, error: null,
   });
 
+  // The device Spotify reports as active. Commands must go to it: forcing the
+  // in-browser player's id onto every command made Play on House Music transfer
+  // playback straight back to this device.
+  const activeDeviceRef = useRef<string | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
   const errTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showCommandError = (msg: string) => {
@@ -192,6 +203,7 @@ export function useSpotify(deviceId?: string | null) {
       const data = await res.json();
       // If the user recently paused, don't let a stale "playing" response override it.
       if (data.isPlaying && Date.now() < pausedUntil.current) return;
+      activeDeviceRef.current = data.device?.id ?? null;
       setState({ isPlaying: data.isPlaying, progressMs: data.progressMs ?? 0, track: data.track, device: data.device, context: data.context ?? null, loading: false, error: null });
       if (data.isPlaying) startTicker(); else stopTicker();
     } catch (err) {
@@ -220,7 +232,8 @@ export function useSpotify(deviceId?: string | null) {
       const res = await fetch('/api/spotify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, value, context_uri, ...(deviceId ? { device_id: deviceId } : {}) }),
+        // Active device first; the browser player only when nothing is active.
+        body: JSON.stringify({ action, value, context_uri, ...((activeDeviceRef.current ?? deviceId) ? { device_id: (activeDeviceRef.current ?? deviceId) as string } : {}) }),
       });
       const out = await res.json().catch(() => ({})) as { ok?: boolean; reason?: string; detail?: string; error?: string };
       if (!res.ok || out.ok === false) {
