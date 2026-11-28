@@ -626,6 +626,15 @@ async function pollEisy(eisyIdx: number): Promise<void> {
     applyPatch(stateId, state);
   }
 
+  // A door sensor that has gone completely dead often has no entry at all in the
+  // EISY's status list, so the loop above never sees it. Flag it from WordPress's
+  // silent report anyway; a sensor that did report was handled in the loop.
+  for (const [stateId, entry] of Object.entries(devices)) {
+    if (entry.class !== 'contact-battery' || entry.eisyIdx !== eisyIdx || !entry.linkedStateId) continue;
+    if (nodeStatus.has(entry.address ?? '')) continue;
+    if (isBatterySilent(entry.linkedStateId)) applyPatch(entry.linkedStateId, { lowBattery: true });
+  }
+
   // Integer variables (type 1) + state variables (type 2)
   for (const varType of [1, 2] as const) {
     const vars = await getVariables(baseUrl, varType);
