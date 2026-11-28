@@ -2505,11 +2505,11 @@
     "class": "motion-sensor",
     "address": "37 B1 86 1"
   },
-  "eisy2/37 BF F4 1": {
+  "eisy2/37 BF F7 1": {
     "type": "device",
     "eisyIdx": 2,
     "class": "motion-sensor",
-    "address": "37 BF F4 1"
+    "address": "37 BF F7 1"
   },
   "eisy2/37 B1 87 1": {
     "type": "device",
@@ -2951,11 +2951,11 @@
     "class": "motion-battery",
     "address": "37 B8 EB 3"
   },
-  "eisy2/37 BF F4 3": {
+  "eisy2/37 BF F7 3": {
     "type": "device",
     "eisyIdx": 2,
     "class": "motion-battery",
-    "address": "37 BF F4 3"
+    "address": "37 BF F7 3"
   },
   "eisy2/37 B1 87 3": {
     "type": "device",
