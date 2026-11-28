@@ -55,7 +55,7 @@ async function deviceNameFor(stateId: string): Promise<string | null> {
  *     the service POSTs { alertKey, clear: true }.
  *
  * Service-side contract (home-control service must implement):
- *   — Battery low:  POST { body: "...", alertKey: "low-battery", dailyHour: 8 }
+ *   — Battery low:  POST { body: "...", alertKey: "low-battery", dailyHour: 9 }
  *                   (one digest for every sensor type; re-posted when it changes)
  *   — Battery ok:   POST { alertKey: "low-battery", clear: true }
  *   — Leak:         POST { body: "Water detected by {device}.", deviceId: "<stateId>",

@@ -105,7 +105,7 @@ export interface ActiveAlert {
   /** Per-alert resend window. Absent = the default 24 h. A leak repeats far more
    *  often than a low battery, so the interval belongs to the alert, not the app. */
   resendMs?: number;
-  /** Local hour (0–23) of a once-a-day delivery. When set, the alert is never
+  /** Hour (0–23, in PUSH_TZ) of a once-a-day delivery. When set, the alert is never
    *  sent on arrival — the scheduler sends it at this hour each day for as long
    *  as it stands, and `resendMs` is ignored. */
   dailyHour?: number;
@@ -173,12 +173,20 @@ export function clearActiveAlert(key: string): void {
   console.log(`[push] active alert cleared: ${key}`);
 }
 
-/** The most recent `hour`:00 in server-local time, at or before `now`. */
+/** Timezone the daily-delivery hour is read in. The server runs on UTC, which put
+ *  an "8 o'clock" digest at 3 am Eastern. */
+const PUSH_TZ = process.env.PUSH_TZ || 'America/New_York';
+
+/** The most recent `hour`:00 in PUSH_TZ, at or before `now`. */
 function lastDailySlot(hour: number, now: number): number {
-  const slot = new Date(now);
-  slot.setHours(hour, 0, 0, 0);
-  if (slot.getTime() > now) slot.setDate(slot.getDate() - 1);
-  return slot.getTime();
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: PUSH_TZ, hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(new Date(now));
+  const get = (t: string) => Number(parts.find(p => p.type === t)?.value ?? 0);
+  const sinceSlotS = ((get('hour') - hour + 24) % 24) * 3600 + get('minute') * 60 + get('second');
+  // Whole seconds only, so the slot lands exactly on the hour. A DST changeover
+  // day can be an hour off, which a once-a-day digest can live with.
+  return Math.floor(now / 1000) * 1000 - sinceSlotS * 1000;
 }
 
 /** Whether an alert is owed a send now. A daily alert is owed one when it

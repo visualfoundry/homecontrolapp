@@ -150,8 +150,8 @@ const BATTERY_TYPES = [
 ] as const;
 
 const BATTERY_ALERT_KEY = 'low-battery';
-/** Local hour the daily low-battery digest goes out. */
-const BATTERY_DIGEST_HOUR = 8;
+/** Local hour (in PUSH_TZ, default America/New_York) the daily low-battery digest goes out. */
+const BATTERY_DIGEST_HOUR = 9;
 
 // The per-class alerts this digest replaced. The app persists alerts and repeats
 // them on its own, so any still on record there must be cleared explicitly or
