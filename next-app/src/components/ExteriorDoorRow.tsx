@@ -23,10 +23,10 @@ export function ExteriorDoorRow({ door, last }: { door: ExteriorDoor; last?: boo
   const autoLock = door.autoLockId
     ? (st[door.autoLockId] as FlagState | undefined)?.on ?? false
     : undefined;
-  // Door Lock variable: value !== 0 means door is open
-  const open = door.openId
-    ? ((st[door.openId] as VariableState | undefined)?.value ?? 0) !== 0
-    : false;
+  // The door-position sensor is a contact-sensor variable: its state is { open },
+  // not { value } (the lock's shape). Reading .value here never saw it open.
+  const openState = door.openId ? (st[door.openId] as { open?: boolean; value?: number } | undefined) : undefined;
+  const open = openState?.open ?? ((openState?.value ?? 0) !== 0);
 
   // Two separate batteries: the door-position sensor's (patched onto the open
   // variable) and the lock's own (patched onto the lock variable).
@@ -45,10 +45,10 @@ export function ExteriorDoorRow({ door, last }: { door: ExteriorDoor; last?: boo
       <div style={{
         width: 36, height: 36, borderRadius: 10, flexShrink: 0,
         background: door.openId
-          ? (open ? 'rgba(224,72,61,0.12)' : 'rgba(52,168,83,0.12)')
+          ? (open ? 'rgba(240,160,40,0.14)' : 'rgba(52,168,83,0.12)')
           : (locked ? 'rgba(52,168,83,0.12)' : 'rgba(224,72,61,0.12)'),
         color: door.openId
-          ? (open ? 'var(--red)' : 'var(--green)')
+          ? (open ? 'var(--amber)' : 'var(--green)')
           : (locked ? 'var(--green)' : 'var(--red)'),
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
