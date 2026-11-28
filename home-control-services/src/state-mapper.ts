@@ -32,6 +32,7 @@ export type DeviceClass =
   | 'motion-battery'
   | 'leak-battery'
   | 'contact-battery'
+  | 'lock-battery'
   | 'pool-valve'
   | 'harmony-device'
   | 'harmony-hub';

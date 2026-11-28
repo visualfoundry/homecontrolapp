@@ -28,6 +28,12 @@ export function ExteriorDoorRow({ door, last }: { door: ExteriorDoor; last?: boo
     ? ((st[door.openId] as VariableState | undefined)?.value ?? 0) !== 0
     : false;
 
+  // Battery: the lock's own level (service patches it onto the lock variable) or the
+  // door-position sensor's (patched onto the open variable).
+  const lowBattery =
+    (st[door.id] as { lowBattery?: boolean } | undefined)?.lowBattery === true ||
+    (door.openId ? (st[door.openId] as { lowBattery?: boolean } | undefined)?.lowBattery === true : false);
+
   return (
     <div
       data-control={deviceTag(door.name, door.id, config.controlStateIds)}
@@ -48,6 +54,11 @@ export function ExteriorDoorRow({ door, last }: { door: ExteriorDoor; last?: boo
         <Icon name={door.openId ? (open ? 'doorOpen' : 'door') : (locked ? 'lock' : 'unlock')} size={20} />
       </div>
       <span style={{ flex: 1, fontSize: 16, fontWeight: 560, color: 'var(--text)' }}>{doorName(door.name)}</span>
+      {lowBattery && (
+        <span style={{ color: 'var(--amber)', display: 'flex' }}>
+          <Icon name="battery" size={20} />
+        </span>
+      )}
       {autoLock !== undefined && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, marginRight: 8 }}>
           <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text3)', letterSpacing: 0.3 }}>AUTO</span>

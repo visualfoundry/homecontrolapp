@@ -3179,5 +3179,54 @@
     "class": "contact-battery",
     "address": "55 AB F1 3",
     "linkedStateId": "eisy2/var/122"
+  },
+  "eisy0/3B 1A A9 3": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "contact-battery",
+    "address": "3B 1A A9 3",
+    "linkedStateId": "eisy0/var/222"
+  },
+  "eisy0/ZY009_1": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "lock-battery",
+    "address": "ZY009_1",
+    "linkedStateId": "eisy0/var/204"
+  },
+  "eisy0/ZY010_1": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "lock-battery",
+    "address": "ZY010_1",
+    "linkedStateId": "eisy0/var/206"
+  },
+  "eisy0/ZY013_1": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "lock-battery",
+    "address": "ZY013_1",
+    "linkedStateId": "eisy0/var/208"
+  },
+  "eisy0/ZY014_1": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "lock-battery",
+    "address": "ZY014_1",
+    "linkedStateId": "eisy0/var/210"
+  },
+  "eisy0/ZY029_1": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "lock-battery",
+    "address": "ZY029_1",
+    "linkedStateId": "eisy0/var/201"
+  },
+  "eisy0/ZY030_1": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "lock-battery",
+    "address": "ZY030_1",
+    "linkedStateId": "eisy0/var/212"
   }
 }

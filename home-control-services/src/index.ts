@@ -142,6 +142,9 @@ async function clearPushAlert(alertKey: string): Promise<boolean> {
 // flag, so where the line falls is our call, not the device's. 20% leaves room
 // to replace the cell before the sensor starts missing reports.
 const BATTERY_LOW_PCT = 20;
+// Door locks stop latching reliably well before the battery is empty, and a flat
+// lock is a locked-out family, so they are flagged earlier than sensors.
+const LOCK_BATTERY_LOW_PCT = 30;
 
 const BATTERY_TYPES = [
   { class: 'motion-sensor',  screen: 'motion', category: 'motion', label: 'motion sensor' },
@@ -555,6 +558,16 @@ async function pollEisy(eisyIdx: number): Promise<void> {
     // Heartbeat and flips on and off daily, so it says nothing about the battery):
     // ST > 0 = low battery.
     // Patch lowBattery directly onto the linked variable state (the contact-sensor's stateId).
+    // Z-Wave door lock: BATLVL is a percentage on the lock node. An unreported
+    // level (the Garage lock shows none) is absent from `props`, so it is left
+    // unknown rather than asserted healthy. Patched onto the door's lock variable.
+    if (entry.class === 'lock-battery') {
+      const level = props.get('BATLVL');
+      if (level !== undefined && entry.linkedStateId) {
+        applyPatch(entry.linkedStateId, { lowBattery: level <= LOCK_BATTERY_LOW_PCT });
+      }
+      continue;
+    }
     if (entry.class === 'contact-battery') {
       const isLow = (props.get('ST') ?? 0) > 0;
       // A door sensor WordPress's daily check found silent is flat even if it never said so.
