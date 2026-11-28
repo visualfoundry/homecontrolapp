@@ -154,6 +154,14 @@ export function useSpotify(deviceId?: string | null) {
     isPlaying: false, progressMs: 0, track: null, device: null, context: null, loading: true, error: null,
   });
 
+  const [commandError, setCommandError] = useState<string | null>(null);
+  const errTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showCommandError = (msg: string) => {
+    setCommandError(msg);
+    if (errTimer.current) clearTimeout(errTimer.current);
+    errTimer.current = setTimeout(() => setCommandError(null), 8000);
+  };
+
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // After a pause command, ignore poll results that say "playing" for this window.
   // Prevents the race where the reconciliation poll fires before Spotify processes the pause.
@@ -208,11 +216,25 @@ export function useSpotify(deviceId?: string | null) {
       pausedUntil.current = Date.now() + 3000; // suppress stale "playing" polls for 3s
     }
 
-    await fetch('/api/spotify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, value, context_uri, ...(deviceId ? { device_id: deviceId } : {}) }),
-    });
+    try {
+      const res = await fetch('/api/spotify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, value, context_uri, ...(deviceId ? { device_id: deviceId } : {}) }),
+      });
+      const out = await res.json().catch(() => ({})) as { ok?: boolean; reason?: string; detail?: string; error?: string };
+      if (!res.ok || out.ok === false) {
+        showCommandError(
+          out.reason === 'no_active_device'
+            ? 'No Spotify device is active — choose one from the device list.'
+            : `Spotify: ${out.detail ?? out.error ?? 'command failed'}`,
+        );
+      } else {
+        setCommandError(null);
+      }
+    } catch (err) {
+      showCommandError(err instanceof Error ? err.message : 'Could not reach Spotify');
+    }
     setTimeout(poll, 600);
   }, [poll, deviceId]);
 
@@ -245,7 +267,7 @@ export function useSpotify(deviceId?: string | null) {
     setTimeout(poll, 1200);
   }, [poll]);
 
-  return { ...state, command, fetchDevices, transferTo };
+  return { ...state, commandError, command, fetchDevices, transferTo };
 }
 
 // ── useSpotifyLibrary ────────────────────────────────────────────────────────

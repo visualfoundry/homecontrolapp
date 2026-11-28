@@ -12,6 +12,7 @@ interface SpotifyPlayerCtx {
 }
 
 type SpotifyWithCommand = SpotifyState & {
+  commandError: string | null;
   command: (action: string, value?: number, context_uri?: string) => Promise<void>;
   fetchDevices: () => Promise<SpotifyDevice[]>;
   transferTo: (deviceId: string) => Promise<void>;

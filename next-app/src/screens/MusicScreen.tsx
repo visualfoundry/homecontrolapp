@@ -277,6 +277,9 @@ export function MusicScreen() {
               </div>
             </div>
           )}
+          {spotify.commandError && (
+            <div style={{ padding: '8px 16px 0', fontSize: 12, color: '#ffb3a8' }}>{spotify.commandError}</div>
+          )}
           {/* Device selector chip */}
           <div style={{ padding: '10px 16px 14px' }}>
             <button onClick={devicePickerOpen ? () => setDevicePickerOpen(false) : openDevicePicker}

@@ -22,6 +22,31 @@ async function spotifyFetch(path: string, method: string, body?: object) {
   return res;
 }
 
+/** Spotify's own words for a refusal, e.g. "Player command failed: Premium required". */
+function spotifyMessage(text: string): string {
+  try {
+    const j = JSON.parse(text) as { error?: { message?: string; reason?: string } };
+    return [j.error?.message, j.error?.reason].filter(Boolean).join(' / ') || text.slice(0, 200);
+  } catch {
+    return text.slice(0, 200);
+  }
+}
+
+/** With no active device Spotify answers 404 to every command. Starting playback with an
+ *  explicit device_id wakes that device instead, so pick the house system when it is
+ *  listed, otherwise any speaker that is not a (stale) browser session. */
+async function fallbackDeviceId(): Promise<string | null> {
+  const res = await spotifyFetch('/devices', 'GET');
+  if (!res.ok) return null;
+  const { devices } = (await res.json()) as {
+    devices?: { id: string | null; name: string; type: string; is_restricted: boolean }[];
+  };
+  const usable = (devices ?? []).filter(d => d.id && !d.is_restricted);
+  const house = usable.find(d => /house music/i.test(d.name));
+  const other = usable.find(d => d.type !== 'Computer');
+  return (house ?? other)?.id ?? null;
+}
+
 export async function GET() {
   try {
     const res = await spotifyFetch('', 'GET');
@@ -72,9 +97,23 @@ export async function POST(req: NextRequest) {
     const dq = device_id ? `?device_id=${encodeURIComponent(device_id)}` : '';
     let res: Response;
 
+    // Start playback on a device found by name when none is active, then set Spotify's
+    // own volume to 100 % so the amp stays the only volume knob (as transferTo does).
+    const playOnFallback = async (uri: string | undefined): Promise<Response> => {
+      const id = await fallbackDeviceId();
+      if (!id) return new Response('{"error":{"message":"No Spotify device is available"}}', { status: 404 });
+      const r = await spotifyFetch(`/play?device_id=${encodeURIComponent(id)}`, 'PUT', uri ? { context_uri: uri } : undefined);
+      if (r.ok) {
+        await new Promise(res2 => setTimeout(res2, 800));
+        await spotifyFetch(`/volume?volume_percent=100&device_id=${encodeURIComponent(id)}`, 'PUT');
+      }
+      return r;
+    };
+
     switch (action) {
       case 'play':
         res = await spotifyFetch(`/play${dq}`, 'PUT');
+        if (res.status === 404 && !device_id) res = await playOnFallback(undefined);
         break;
       case 'pause':
         res = await spotifyFetch(`/pause${dq}`, 'PUT');
@@ -93,6 +132,7 @@ export async function POST(req: NextRequest) {
         break;
       case 'play_context':
         res = await spotifyFetch(`/play${dq}`, 'PUT', context_uri ? { context_uri } : undefined);
+        if (res.status === 404 && !device_id) res = await playOnFallback(context_uri);
         break;
       case 'transfer':
         // play:false transfers the active device without starting/resuming playback.
@@ -106,12 +146,20 @@ export async function POST(req: NextRequest) {
     if (res.status === 204 || res.ok) {
       return NextResponse.json({ ok: true });
     }
-    // 404/403 = no active device — not a server error, just nothing to control
-    if (res.status === 404 || res.status === 403) {
-      return NextResponse.json({ ok: false, reason: 'no_active_device' });
-    }
+    // Say what Spotify said: a refused command otherwise looks like "nothing happened".
     const text = await res.text();
-    return NextResponse.json({ error: `Spotify ${res.status}: ${text}` }, { status: 502 });
+    const detail = spotifyMessage(text);
+    console.warn(`[spotify] ${action} refused: ${res.status} ${text.slice(0, 300)}`);
+    // 404/403 = no active device or a refusal — not a server error, just nothing to control
+    if (res.status === 404 || res.status === 403) {
+      return NextResponse.json({
+        ok: false,
+        reason: res.status === 404 ? 'no_active_device' : 'refused',
+        status: res.status,
+        detail,
+      });
+    }
+    return NextResponse.json({ error: `Spotify ${res.status}: ${detail}` }, { status: 502 });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'spotify command error' },
