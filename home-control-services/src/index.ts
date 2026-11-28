@@ -551,7 +551,9 @@ async function pollEisy(eisyIdx: number): Promise<void> {
     const stateId = `eisy${eisyIdx}/${address}`;
     const entry = devices[stateId];
     if (!entry) continue;
-    // Contact sensor battery (2845-222 sub-node 4): ST > 0 = low battery.
+    // Contact sensor battery (2845-222 sub-node 3, "Low Battery"; sub-node 4 is the
+    // Heartbeat and flips on and off daily, so it says nothing about the battery):
+    // ST > 0 = low battery.
     // Patch lowBattery directly onto the linked variable state (the contact-sensor's stateId).
     if (entry.class === 'contact-battery') {
       const isLow = (props.get('ST') ?? 0) > 0;
