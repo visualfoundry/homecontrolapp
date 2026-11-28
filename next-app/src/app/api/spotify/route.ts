@@ -33,18 +33,17 @@ function spotifyMessage(text: string): string {
 }
 
 /** With no active device Spotify answers 404 to every command. Starting playback with an
- *  explicit device_id wakes that device instead, so pick the house system when it is
- *  listed, otherwise any speaker that is not a (stale) browser session. */
+ *  explicit device_id wakes that device instead, so the house system is the default output. */
 async function fallbackDeviceId(): Promise<string | null> {
   const res = await spotifyFetch('/devices', 'GET');
   if (!res.ok) return null;
   const { devices } = (await res.json()) as {
     devices?: { id: string | null; name: string; type: string; is_restricted: boolean }[];
   };
-  const usable = (devices ?? []).filter(d => d.id && !d.is_restricted);
-  const house = usable.find(d => /house music/i.test(d.name));
-  const other = usable.find(d => d.type !== 'Computer');
-  return (house ?? other)?.id ?? null;
+  // House Music only: starting on "any other speaker" could mean the phone in your
+  // hand, silently. If the house system is not listed, say so instead.
+  const house = (devices ?? []).find(d => d.id && !d.is_restricted && /house music/i.test(d.name));
+  return house?.id ?? null;
 }
 
 export async function GET() {
@@ -101,7 +100,7 @@ export async function POST(req: NextRequest) {
     // own volume to 100 % so the amp stays the only volume knob (as transferTo does).
     const playOnFallback = async (uri: string | undefined): Promise<Response> => {
       const id = await fallbackDeviceId();
-      if (!id) return new Response('{"error":{"message":"No Spotify device is available"}}', { status: 404 });
+      if (!id) return new Response('{"error":{"message":"House Music is not available in Spotify right now"}}', { status: 404 });
       const r = await spotifyFetch(`/play?device_id=${encodeURIComponent(id)}`, 'PUT', uri ? { context_uri: uri } : undefined);
       if (r.ok) {
         await new Promise(res2 => setTimeout(res2, 800));
