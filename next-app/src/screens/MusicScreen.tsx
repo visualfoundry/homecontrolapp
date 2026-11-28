@@ -162,6 +162,16 @@ export function MusicScreen() {
   const allOn  = () => zones.forEach(z => setD(z.id, { on: true,  vol: z.s.vol || 30 }));
   const allOff = () => zones.forEach(z => setD(z.id, { on: false }));
 
+  // Play/play_context: when the sound will come out of House Music (it's the active device,
+  // or nothing is active and the server falls back to it) and every zone is off, power the
+  // zones on first so the music is actually audible.
+  const playCommand = (action: string, value?: number, context_uri?: string) => {
+    const startsPlayback = action === 'play' || action === 'play_context';
+    const targetsHouse = !spotify.device || /house music/i.test(spotify.device.name);
+    if (startsPlayback && targetsHouse && !anyOn) allOn();
+    return spotify.command(action, value, context_uri);
+  };
+
   const captureGlobalDragBase = () => {
     const actives = zones.filter(z => z.s.on);
     dragBaseVols.current.clear();
@@ -254,7 +264,7 @@ export function MusicScreen() {
             <div style={{ display: 'flex', gap: 8, color: '#fff' }}>
               <button style={miniBtn} onClick={() => spotify.command('prev')}><Icon name="prev" size={20} /></button>
               <button style={{ ...miniBtn, background: 'rgba(255,255,255,0.22)' }}
-                onClick={() => spotify.command(displayIsPlaying ? 'pause' : 'play')}>
+                onClick={() => playCommand(displayIsPlaying ? 'pause' : 'play')}>
                 <Icon name={displayIsPlaying ? 'pause' : 'play'} size={20} />
               </button>
               <button style={miniBtn} onClick={() => spotify.command('next')}><Icon name="next" size={20} /></button>
@@ -367,7 +377,7 @@ export function MusicScreen() {
                 {library.playlists.map(pl => (
                   <LibraryCard key={pl.id} uri={pl.uri} name={pl.name} artUrl={pl.artUrl}
                     sub={pl.owner || 'Playlist'} isActive={pl.uri === activePlaylistUri}
-                    onPlay={spotify.command} />
+                    onPlay={playCommand} />
                 ))}
               </LibraryGrid>
             </div>
@@ -379,7 +389,7 @@ export function MusicScreen() {
               <LibraryGrid>
                 {library.artists.map(a => (
                   <LibraryCard key={a.id} uri={a.uri} name={a.name} artUrl={a.artUrl}
-                    sub={a.genres[0] ?? 'Artist'} artCircle onPlay={spotify.command} />
+                    sub={a.genres[0] ?? 'Artist'} artCircle onPlay={playCommand} />
                 ))}
               </LibraryGrid>
             </div>
