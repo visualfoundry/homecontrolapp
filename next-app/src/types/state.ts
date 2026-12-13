@@ -60,6 +60,23 @@ export interface MotionSensorState {
   lowBattery?: boolean;
 }
 
+/** A Zigbee presence space (`zigbee/space/<key>`): occupied while any of its
+ *  sensors sees someone. `presence` is absent until the space is decided. */
+export interface PresenceSpaceState {
+  name: string;
+  /** IEEE addresses; each sensor's own state is at `zigbee/<ieee>`. */
+  sensors: string[];
+  presence?: boolean;
+}
+
+/** One Zigbee presence sensor (`zigbee/<ieee>`). */
+export interface PresenceSensorState {
+  /** Zigbee2MQTT friendly name. */
+  name?: string;
+  presence?: boolean;
+  linkquality?: number;
+}
+
 // Each pool valve sub-node (open/close relay) is a plain toggle device.
 export type PoolValveNodeState = { on: boolean };
 

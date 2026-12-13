@@ -28,8 +28,9 @@
 // cover which space is configured here once, not on every EISY. `presence` is
 // null until the space is decided.
 //
-// Each sensor (`zigbee/<ieee>`) and space (`zigbee/space/<key>`) is also patched
-// into the state store, so presence and link quality show on /state and /stream.
+// Each sensor (`zigbee/<ieee>`: presence, linkquality, Z2M name) and space
+// (`zigbee/space/<key>`: name, sensors, presence) is also patched into the state
+// store, so the app's Presence page can list them from /state and /stream.
 // =============================================================================
 
 import mqtt from 'mqtt';
@@ -135,6 +136,12 @@ export function startZigbee(): void {
     for (const space of spacesBySensor.get(ieee) ?? []) evaluate(space);
   }
 
+  // Name each space in the state store up front, so the app can list it (as
+  // undecided) before its first reading.
+  for (const space of spaces) {
+    applyPatch(`zigbee/space/${space.key}`, { name: space.name, sensors: space.sensors });
+  }
+
   const client = mqtt.connect(MQTT_URL, { reconnectPeriod: 5_000 });
   const devicesTopic = `${ZIGBEE_BASE_TOPIC}/bridge/devices`;
 
@@ -185,6 +192,7 @@ export function startZigbee(): void {
           const ieee = d.ieee_address.toLowerCase();
           ieeeByName.set(d.friendly_name, ieee);
           nameByIeee.set(ieee, d.friendly_name);
+          if (spacesBySensor.has(ieee)) applyPatch(`zigbee/${ieee}`, { name: d.friendly_name });
         }
         if (firstList) requestPresence();
       } catch (e) {

@@ -26,7 +26,9 @@ export const SECTIONS: Record<string, SectionDef> = {
   outdoors:   { name: 'Outdoors',   icon: 'pergola',  tint: '#2BB3A3' },
   irrigation: { name: 'Irrigation', icon: 'grass',    tint: '#3FA535' },
   leak:       { name: 'Water Leak', icon: 'droplet',  tint: '#5A9BD4' },
-  motion:     { name: 'Motion',     icon: 'motion',   tint: '#E0483D' },
+  // Route id stays `motion` so saved tab-bar layouts keep it; the page now
+  // covers presence sensors as well as motion sensors.
+  motion:     { name: 'Presence',   icon: 'motion',   tint: '#E0483D' },
   cinema:     { name: 'Cinema',     icon: 'film',     tint: '#7A5AE0' },
   whoshome:   { name: "Who's Home",  icon: 'person',   tint: '#34A853' },
   settings:   { name: 'Settings',   icon: 'gear',     tint: '#8A8A8A' },

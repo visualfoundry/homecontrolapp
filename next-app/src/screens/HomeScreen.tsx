@@ -144,6 +144,7 @@ function WeatherWidget({ cond, skyDark }: { cond: WeatherCondition; skyDark: boo
 import type { SceneRoomTypeKey, TimeOfDayKey, ClimateZone } from '@/types/config';
 import { deviceTag } from '@/lib/debug';
 import { tvIsOn, tvPowerPatch, TV_POWER_LOCK_MS } from '@/lib/tv-power';
+import { presenceSpaces } from '@/lib/zigbee-presence';
 
 // ── Scrollable stat pill ──────────────────────────────────────────────────────
 function StatTile({ icon, label, value, tint, onTap, compact, active, 'data-control': dataControl }: {
@@ -707,7 +708,7 @@ export function HomeScreen() {
   const motionAlerts = config.motionSensors.filter(s => {
     const rec = st[s.id] as { motion?: boolean; on?: boolean } | undefined;
     return rec?.motion ?? rec?.on ?? false;
-  }).length;
+  }).length + presenceSpaces(st).filter(s => s.presence === true).length;
   const avgTemp = config.climate.length
     ? (config.climate.reduce((sum, c) => sum + ((st[c.id] as { temp?: number } | undefined)?.temp ?? 72), 0) / config.climate.length).toFixed(1)
     : '–';
@@ -867,7 +868,7 @@ export function HomeScreen() {
           {poolPh !== null && <StatTile icon="droplet" label={phStatus ?? 'Pool pH'} value={poolPh.toFixed(1)}             tint={phTint}    onTap={() => go('pool')} />}
           <StatTile icon="bulb"   label="Lights on"   value={lightsOn} tint="#F0A500" onTap={() => go('lights')} />
           <StatTile icon="lock"   label="Doors locked" value={`${doorsLocked}/${config.doorsExterior.length}`} tint="#34A853" onTap={() => go('doors')} />
-          <StatTile icon="motion" label="Motion alerts" value={motionAlerts} tint="#E0483D" onTap={() => go('motion')} />
+          <StatTile icon="motion" label="Presence" value={motionAlerts} tint="#E0483D" onTap={() => go('motion')} />
           <StatTile icon="person" label="Home"        value={peopleHome} tint="#5B7FE0" onTap={() => go('whoshome')} />
         </div>
       </div>
