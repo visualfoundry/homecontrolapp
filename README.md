@@ -176,21 +176,15 @@ git add <files>
 git commit -m "..."
 git push
 
-# Then on the server (ssh in)
-cd /var/www/html/wordpress/app-frontend/next-app
-git pull
-npm install          # only needed if package.json changed
-npm run build
-pm2 restart hca-next --update-env
+# Then, from the Mac (no need to log in to the server first)
+ssh administrator@192.168.1.91 /var/www/html/wordpress/app-frontend/scripts/deploy.sh          # both
+ssh administrator@192.168.1.91 /var/www/html/wordpress/app-frontend/scripts/deploy.sh state    # home-control-services only
+ssh administrator@192.168.1.91 /var/www/html/wordpress/app-frontend/scripts/deploy.sh app      # Next.js app only
 ```
 
-If only `home-control-services` changed (no UI rebuild needed):
+`scripts/deploy.sh` pulls, builds, and restarts each service only after its build succeeds. It loads nvm itself, because a one-off SSH command has no login shell and so no `npm` or `pm2`.
 
-```bash
-cd /var/www/html/wordpress/app-frontend
-git pull
-pm2 restart hca-state
-```
+Done by hand, both services need a build: `hca-state` runs the compiled `dist/`, so `npm run build` in `home-control-services` comes before `pm2 restart hca-state`, and `npm run build` in `next-app` before `pm2 restart hca-next --update-env` (run `npm install` first if `package.json` changed). A pull without a build changes nothing: `next-app/.next/BUILD_ID`'s date shows when the app was last built.
 
 ---
 
