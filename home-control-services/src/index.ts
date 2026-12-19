@@ -350,6 +350,14 @@ async function checkLeakAlerts(): Promise<void> {
 const HOUSE_SECURITY_ID = 'eisy0/var/2';
 let lastSecurity: boolean | undefined;
 
+// Partition 1's ST, per the plugin's profile (IX_APA_ST): only the armed and
+// alarm states get a label; Ready / Not Ready are disarmed and map to null.
+const ALARM_PARTITION_EISY = 0;
+const ALARM_PARTITION_ADDR = 'n012_partition1';
+const ALARM_ARM_MODES: Record<number, string> = {
+  2: 'Away', 3: 'Stay', 4: 'Instant', 5: 'Night', 6: 'Alarm', 7: 'Exit Delay', 9: 'Max',
+};
+
 function checkHouseSecurityAlert(): void {
   const snap = getSnapshot() as Record<string, Record<string, unknown>>;
   const on = snap[HOUSE_SECURITY_ID]?.on;
@@ -669,6 +677,13 @@ async function pollEisy(eisyIdx: number): Promise<void> {
     if (entry.class !== 'contact-battery' || entry.eisyIdx !== eisyIdx || !entry.linkedStateId) continue;
     if (nodeStatus.has(entry.address ?? '')) continue;
     if (isBatterySilent(entry.linkedStateId)) applyPatch(entry.linkedStateId, { lowBattery: true });
+  }
+
+  // The alarm panel's own arm mode (Honeywell Vista plugin, partition node on
+  // eisy0), carried on the House Security state so the app can say Away or Stay.
+  if (eisyIdx === ALARM_PARTITION_EISY) {
+    const st = nodeStatus.get(ALARM_PARTITION_ADDR)?.get('ST');
+    applyPatch(HOUSE_SECURITY_ID, { armMode: st === undefined ? null : (ALARM_ARM_MODES[st] ?? null) });
   }
 
   // Integer variables (type 1) + state variables (type 2)

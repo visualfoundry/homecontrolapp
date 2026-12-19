@@ -984,7 +984,7 @@ export function HomeScreen() {
                           width: 6, height: 6, borderRadius: 3, flexShrink: 0,
                           background: on ? 'rgba(255,255,255,0.85)' : `${tint}70`,
                         }} />
-                        {on ? 'On' : 'Off'}
+                        {on ? (s?.armMode ?? 'On') : 'Off'}
                       </div>
                     </div>
                   </div>

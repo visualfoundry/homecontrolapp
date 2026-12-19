@@ -87,6 +87,8 @@ export interface OutdoorState {
 
 export interface FlagState {
   on: boolean;
+  /** House Security only: the alarm panel's arm mode (Away, Stay…), null when disarmed. */
+  armMode?: string | null;
 }
 
 /**
