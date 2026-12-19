@@ -78,6 +78,8 @@ interface PushAlertOpts {
    *  app records the alert and its scheduler sends whatever it says at that
    *  hour — so re-posting with a new body updates the morning's message. */
   dailyHour?: number;
+  /** Deliver only to people who are away. The app owns presence, so it decides. */
+  onlyWhenAway?: boolean;
 }
 
 /** Returns false when the app couldn't be reached, so the caller can retry.
@@ -88,7 +90,7 @@ async function sendPushAlert(
   opts: PushAlertOpts = {},
 ): Promise<boolean> {
   if (!HCA_INTERNAL_KEY || !NEXT_APP_URL) return false;
-  const { alertKey, url = '/', category, urgent, resendMinutes, deviceId, dailyHour } = opts;
+  const { alertKey, url = '/', category, urgent, resendMinutes, deviceId, dailyHour, onlyWhenAway } = opts;
   try {
     await fetch(`${NEXT_APP_URL}/api/push/notify`, {
       method: 'POST',
@@ -104,6 +106,7 @@ async function sendPushAlert(
         ...(resendMinutes ? { resendMinutes } : {}),
         ...(deviceId ? { deviceId } : {}),
         ...(dailyHour !== undefined ? { dailyHour } : {}),
+        ...(onlyWhenAway ? { onlyWhenAway: true } : {}),
       }),
       signal: AbortSignal.timeout(5_000),
     });
@@ -150,6 +153,9 @@ const BATTERY_TYPES = [
   { class: 'motion-sensor',  screen: 'motion', category: 'motion', label: 'motion sensor' },
   { class: 'leak-sensor',    screen: 'leak',   category: 'leak',   label: 'water leak sensor' },
   { class: 'contact-sensor', screen: 'doors',  category: 'doors',  label: 'door sensor' },
+  // Exterior doors: the lock's battery and the door-position sensor's both patch
+  // lowBattery onto variables classed 'lock', which no other row here counts.
+  { class: 'lock',           screen: 'doors',  category: 'doors',  label: 'exterior door device' },
 ] as const;
 
 const BATTERY_ALERT_KEY = 'low-battery';
@@ -326,6 +332,36 @@ async function checkLeakAlerts(): Promise<void> {
       void clearPushAlert(alertKey);
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// House Security armed / disarmed
+//
+// A one-off notice per change, sent to each person who is out — when you're in
+// the house you know, and when you're out it's the confirmation that the house
+// did what it was told. Who is home is the app's call (it owns presence and
+// knows whose phone each subscription is), so the service just flags the alert
+// and the app picks the recipients.
+//
+// The first reading after a start only seeds `lastSecurity`: a restart must not
+// announce the state the house was already in.
+// ---------------------------------------------------------------------------
+
+const HOUSE_SECURITY_ID = 'eisy0/var/2';
+let lastSecurity: boolean | undefined;
+
+function checkHouseSecurityAlert(): void {
+  const snap = getSnapshot() as Record<string, Record<string, unknown>>;
+  const on = snap[HOUSE_SECURITY_ID]?.on;
+  if (typeof on !== 'boolean') return;           // not polled yet — say nothing
+  if (lastSecurity === undefined) { lastSecurity = on; return; }
+  if (on === lastSecurity) return;
+  lastSecurity = on;
+  void sendPushAlert('House Security', on ? 'House Security armed.' : 'House Security disarmed.', {
+    url: '/?screen=doors',
+    category: 'houseSecurity',
+    onlyWhenAway: true,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -687,6 +723,7 @@ async function pollAll(): Promise<void> {
     );
     void checkBatteryAlerts();
     void checkLeakAlerts();
+    checkHouseSecurityAlert();
     void checkPoolAlerts();
     const wait = Math.max(0, POLL_MS - (Date.now() - t0));
     if (wait > 0) await new Promise<void>(r => setTimeout(r, wait));

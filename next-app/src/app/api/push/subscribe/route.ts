@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { addSubscription, removeSubscription, type PushSub } from '@/lib/push';
+import { sessionUserId } from '@/lib/session-guard';
+import { personForUser } from '@/lib/presence';
 
 // POST /api/push/subscribe — save a browser push subscription
 export async function POST(req: NextRequest) {
@@ -7,7 +9,15 @@ export async function POST(req: NextRequest) {
   if (!body?.endpoint || !body?.keys?.p256dh || !body?.keys?.auth) {
     return NextResponse.json({ error: 'Invalid subscription' }, { status: 400 });
   }
-  addSubscription(body as PushSub);
+  // Whose phone this is, so person-specific alerts (House Security while you're
+  // out) reach the right people. Unknown when the user matches no person.
+  const userId = await sessionUserId(req);
+  const person = userId ? await personForUser(userId) : null;
+  addSubscription({
+    endpoint: body.endpoint,
+    keys: body.keys,
+    ...(person ? { personId: person.id } : {}),
+  });
   return NextResponse.json({ ok: true });
 }
 

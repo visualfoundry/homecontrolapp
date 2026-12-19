@@ -45,6 +45,7 @@ export const config = {
     '/api/presence',
     '/api/presence/report',
     '/api/presence/clients',
+    '/api/presence/manual',
     '/api/spotify/:path*',
     '/api/cameras/:path*',
     '/api/debug',

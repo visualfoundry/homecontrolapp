@@ -123,6 +123,46 @@ export function recordReading(personId: string, reading: PresenceReading): void 
 }
 
 // ---------------------------------------------------------------------------
+// Manual changes win over Wi-Fi for a while
+//
+// A toggle in Who's Home is someone saying where they are. Without a hold, the
+// next Wi-Fi sweep "corrects" it back within a minute whenever the sweep's
+// evidence disagrees. Geofence and app reports aren't held back: they are
+// evidence too, and an arrival must always get through.
+// ---------------------------------------------------------------------------
+
+export const MANUAL_HOLD_MS = 2 * 60 * 60 * 1000;
+
+/** True while a manual change to this person should keep the sweep away. */
+export function manualHoldActive(personId: string, now = Date.now()): boolean {
+  const last = read().last[personId];
+  return last?.source === 'manual' && now - last.at < MANUAL_HOLD_MS;
+}
+
+// ---------------------------------------------------------------------------
+// Which person a signed-in user is
+// ---------------------------------------------------------------------------
+
+/** The person whose presence this WP user owns, matched on WP first name. */
+export async function personForUser(userId: number): Promise<{ id: string; name: string } | null> {
+  const base = (process.env.NEXT_PUBLIC_WP_GRAPHQL_URL ?? '').replace(/\/graphql$/, '');
+  const key = process.env.HCA_INTERNAL_KEY ?? '';
+  let firstName = '';
+  try {
+    const r = await fetch(`${base}/wp-json/hca/v1/user-info?userId=${userId}`, {
+      headers: { 'X-HCA-Internal-Key': key },
+      signal: AbortSignal.timeout(4_000),
+    });
+    if (r.ok) firstName = ((await r.json()) as { firstName?: string }).firstName ?? '';
+  } catch { /* fall through */ }
+  if (!firstName) return null;
+  const { fetchConfig } = await import('@/lib/config');
+  const config = await fetchConfig();
+  const hit = config.people.find(p => p.name.toLowerCase() === firstName.toLowerCase());
+  return hit ? { id: hit.id, name: hit.name } : null;
+}
+
+// ---------------------------------------------------------------------------
 // Home coordinates — only needed for coordinate-based reports (the app on
 // resume, or a Shortcut that sends a location instead of an event).
 // ---------------------------------------------------------------------------

@@ -50,6 +50,8 @@ export function WhosHomeScreen() {
   const presence = config.whoIsHome.filter(s => /at home|car at home/i.test(s.name));
   const security = config.whoIsHome.filter(s => !/at home|car at home/i.test(s.name));
 
+  const personIds = new Set(config.people.map(p => p.id));
+
   const homeCount = presence.filter(s => (st[s.id] as FlagState | undefined)?.on).length;
 
   const renderRows = (items: SettingItem[], iconFn: (name: string) => string) =>
@@ -60,7 +62,18 @@ export function WhosHomeScreen() {
           key={s.id}
           item={s}
           on={on}
-          onToggle={() => setD(s.id, { on: !on })}
+          onToggle={() => {
+            setD(s.id, { on: !on });
+            // A person's own presence set by hand: tell the server, so the Wi-Fi
+            // sweep doesn't undo it on its next pass.
+            if (personIds.has(s.id)) {
+              void fetch('/api/presence/manual', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ personId: s.id, home: !on }),
+              }).catch(() => {});
+            }
+          }}
           icon={iconFn(s.name)}
           last={i === items.length - 1}
         />

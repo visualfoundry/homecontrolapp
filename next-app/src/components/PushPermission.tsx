@@ -31,6 +31,25 @@ async function subscribePush(): Promise<boolean> {
   return res.ok;
 }
 
+/**
+ * Re-send this device's existing subscription, if it has one, so the server
+ * keeps it and knows whose phone it is (it tags it with the signed-in person).
+ * Never asks for permission or creates a subscription.
+ */
+export async function resyncPushSubscription(): Promise<void> {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  const json = sub?.toJSON();
+  if (!sub || !json?.keys) return;
+  await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: sub.endpoint, keys: json.keys }),
+  });
+}
+
 async function unsubscribePush(): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
   const reg = await navigator.serviceWorker.ready;

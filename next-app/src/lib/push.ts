@@ -36,6 +36,9 @@ if (vapidPublicKey && vapidPrivateKey) {
 export interface PushSub {
   endpoint: string;
   keys: { p256dh: string; auth: string };
+  /** The person whose phone this is, when the subscribing user matched one.
+   *  Lets an alert go only to the people it concerns (see sendToAll's filter). */
+  personId?: string;
 }
 
 const SUBS_FILE = process.env.PUSH_SUBSCRIPTIONS_FILE ?? '/tmp/hca-push-subs.json';
@@ -57,8 +60,11 @@ function writeSubs(subs: PushSub[]): void {
 }
 
 export function addSubscription(sub: PushSub): void {
-  const subs = readSubs().filter(s => s.endpoint !== sub.endpoint);
-  subs.push(sub);
+  const all = readSubs();
+  // A re-sync without a session mustn't forget whose phone this is.
+  const personId = sub.personId ?? all.find(s => s.endpoint === sub.endpoint)?.personId;
+  const subs = all.filter(s => s.endpoint !== sub.endpoint);
+  subs.push({ endpoint: sub.endpoint, keys: sub.keys, ...(personId ? { personId } : {}) });
   writeSubs(subs);
 }
 
@@ -228,12 +234,16 @@ if (!global._hcaAlertInterval) {
   console.log(`[push] alert scheduler started — resend window: ${RESEND_MS / 3_600_000}h`);
 }
 
-export async function sendToAll(payload: PushPayload): Promise<void> {
+export async function sendToAll(
+  payload: PushPayload,
+  /** Only subscriptions this accepts get the alert; all of them when omitted. */
+  filter?: (sub: PushSub) => boolean,
+): Promise<void> {
   if (!vapidPublicKey || !vapidPrivateKey) {
     console.warn('[push] VAPID keys not configured — skipping push');
     return;
   }
-  const subs = readSubs();
+  const subs = filter ? readSubs().filter(filter) : readSubs();
   if (!subs.length) return;
 
   const data = JSON.stringify(payload);

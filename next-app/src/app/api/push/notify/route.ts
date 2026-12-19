@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sendToAll, setActiveAlert, clearActiveAlert, isAlertRateLimited, type PushPayload } from '@/lib/push';
+import { sendToAll, setActiveAlert, clearActiveAlert, isAlertRateLimited, type PushPayload, type PushSub } from '@/lib/push';
 import { patchIdToConfigIds } from '@/lib/state-service';
 import { fetchConfig } from '@/lib/config';
+import { currentPresence } from '@/lib/presence';
 
 /**
  * Resolve a state-service device id to the name the user knows it by.
@@ -43,6 +44,7 @@ async function deviceNameFor(stateId: string): Promise<string | null> {
  *   deviceId?: string      // state-service id; fills `{device}` in title/body with
  *                          // the device's name from the config plane
  *   dailyHour?: number     // deliver once a day at this local hour instead of now
+ *   onlyWhenAway?: boolean // send only to people who are away (unknown presence: everyone)
  * }
  *
  * Copy rule: bodies must read correctly both as a system banner and as a row in
@@ -70,7 +72,7 @@ export async function POST(req: NextRequest) {
 
   const data = await req.json() as Partial<PushPayload> & {
     alertKey?: string; clear?: boolean; resendMinutes?: number; deviceId?: string;
-    dailyHour?: number;
+    dailyHour?: number; onlyWhenAway?: boolean;
   };
 
   // ── Clear a persistent alert (condition resolved) ─────────────────────────
@@ -82,6 +84,21 @@ export async function POST(req: NextRequest) {
   // ── Fire a notification ───────────────────────────────────────────────────
   if (!data?.body) {
     return NextResponse.json({ error: 'Missing body' }, { status: 400 });
+  }
+
+  // Presence-gated alerts go only to the people who are out. A phone tied to a
+  // person gets it when that person is away; one tied to nobody gets it only
+  // when nobody is home. If presence can't be read at all, everyone gets it — a
+  // missed notice is worse than a spare.
+  let recipients: ((sub: PushSub) => boolean) | undefined;
+  if (data.onlyWhenAway) {
+    const presence = await currentPresence();
+    if (Object.keys(presence).length) {
+      const anyoneHome = Object.values(presence).some(Boolean);
+      recipients = sub => sub.personId && sub.personId in presence
+        ? presence[sub.personId] === false
+        : !anyoneHome;
+    }
   }
 
   // `{device}` in the title or body is filled from the config plane.
@@ -118,7 +135,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, action: 'rate-limited' });
   }
 
-  await sendToAll(payload);
+  await sendToAll(payload, recipients);
 
   if (data.alertKey) {
     setActiveAlert(data.alertKey, payload, true, resendMs);

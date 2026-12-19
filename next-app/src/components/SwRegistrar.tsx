@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { resyncPushSubscription } from '@/components/PushPermission';
 
 export function SwRegistrar() {
   useEffect(() => {
@@ -36,6 +37,9 @@ export function SwRegistrar() {
       const checkForUpdate = () => {
         if (document.visibilityState === 'visible') reg.update().catch(() => {});
       };
+      // Phones subscribed before subscriptions carried their person get tagged
+      // on their next open, without anyone revisiting Settings.
+      void resyncPushSubscription().catch(() => {});
       document.addEventListener('visibilitychange', checkForUpdate);
       window.addEventListener('pageshow', checkForUpdate);
       stopWatching = () => {

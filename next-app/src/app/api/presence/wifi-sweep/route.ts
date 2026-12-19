@@ -13,7 +13,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { listClients } from '@/lib/unifi-network';
 import {
-  deviceMap, macsSeen, noteMacsSeen, applyPresence, currentPresence,
+  deviceMap, macsSeen, noteMacsSeen, applyPresence, currentPresence, manualHoldActive,
 } from '@/lib/presence';
 
 export const runtime = 'nodejs';
@@ -63,6 +63,8 @@ export async function POST(req: NextRequest) {
 
     // Already correct on the EISY — nothing to say.
     if (actual[personId] === home) continue;
+    // Someone set this by hand in Who's Home recently: that wins for now.
+    if (manualHoldActive(personId, now)) continue;
     if (await applyPresence(personId, home, 'wifi')) {
       changed.push({ personId, home });
     }
