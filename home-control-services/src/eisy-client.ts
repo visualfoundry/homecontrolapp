@@ -213,6 +213,16 @@ export interface ProfilesDoc {
   }>;
 }
 
+/**
+ * How long a command may wait for the EISY to accept it. Commands answer the
+ * app at once (202) and run in the background, so nothing is held up by a long
+ * wait. eisy0 calls the other EISYs synchronously through its network
+ * resources and stops answering until they reply: the Seasonal lights took
+ * 54 s to be accepted on 2026-12-24 yet were applied, and the 5 s poll timeout
+ * had reported them as failed.
+ */
+const COMMAND_TIMEOUT_MS = 60_000;
+
 export async function queryNode(baseUrl: string, address: string): Promise<void> {
   const encoded = encodeURIComponent(address);
   await eisyGet(`${baseUrl}/rest/nodes/${encoded}/query`);
@@ -233,7 +243,7 @@ export async function sendNodeCommand(
   const url = value !== undefined
     ? `${baseUrl}/rest/nodes/${encoded}/cmd/${cmd}/${value}`
     : `${baseUrl}/rest/nodes/${encoded}/cmd/${cmd}`;
-  await eisyGet(url);
+  await eisyGet(url, COMMAND_TIMEOUT_MS);
 }
 
 /**
@@ -245,6 +255,7 @@ export async function setVariable(
   type: 1 | 2,
   id: number,
   value: number,
+  timeoutMs = COMMAND_TIMEOUT_MS,
 ): Promise<void> {
-  await eisyGet(`${baseUrl}/rest/vars/set/${type}/${id}/${value}`);
+  await eisyGet(`${baseUrl}/rest/vars/set/${type}/${id}/${value}`, timeoutMs);
 }

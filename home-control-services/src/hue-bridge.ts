@@ -377,7 +377,8 @@ export function startHueBridge(): void {
     const replies: unknown[] = [];
     if (next !== current) {
       try {
-        await setVariable(EISY_URLS[light.eisy]!, light.varType, light.varId, next);
+        // The remote is waiting on this reply, so it keeps the short timeout.
+        await setVariable(EISY_URLS[light.eisy]!, light.varType, light.varId, next, 5_000);
         invalidate(light);
         if (next > 0) lastOn.set(light.id, next);
         console.log(`[hue] ${light.name}: ${current} → ${next} (eisy${light.eisy} var ${light.varType}/${light.varId})`);
