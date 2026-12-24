@@ -9,6 +9,12 @@
       "name": "Kitchen",
       "eisy": 1,
       "sensors": ["0x54ef4410014bfc15"]
+    },
+    {
+      "key": "guestbath",
+      "name": "Guest Bathroom",
+      "eisy": 2,
+      "sensors": ["0x901f09fffe36a311"]
     }
   ]
 }
