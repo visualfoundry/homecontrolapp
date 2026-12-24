@@ -660,7 +660,7 @@ function EnvScene({ name }: { name: string }) {
   const n = name.toLowerCase();
   if (n.includes('movie'))      return <MovieNightScene />;
   if (n.includes('pool party')) return <PoolPartyScene />;
-  if (n.includes('holiday'))    return <HolidayScene />;
+  if (n.includes('holiday') || n.includes('seasonal')) return <HolidayScene />;
   if (n.includes('security'))   return <SecurityScene />;
   if (n.includes('away'))       return <AwayScene />;
   if (n.includes('temp'))       return <TempScene />;
@@ -918,7 +918,7 @@ export function HomeScreen() {
                 const { icon, tint } = ((): { icon: IconName; tint: string } => {
                   if (n.includes('temp'))     return { icon: 'thermo',   tint: '#E07B53' };
                   if (n.includes('humid'))    return { icon: 'droplet',  tint: '#5B7FE0' };
-                  if (n.includes('holiday'))  return { icon: 'calendar', tint: '#9B6AB0' };
+                  if (n.includes('holiday') || n.includes('seasonal')) return { icon: 'calendar', tint: '#9B6AB0' };
                   if (n.includes('security')) return { icon: 'shield',   tint: '#E0483D' };
                   if (n.includes('away'))     return { icon: 'away',     tint: '#F0A500' };
                   if (n.includes('movie'))    return { icon: 'film',       tint: '#6C5CE7' };
@@ -926,15 +926,21 @@ export function HomeScreen() {
                   return { icon: 'bolt', tint: '#2bb3a3' };
                 })();
                 const s = st[ctrl.id] as FlagState | undefined;
-                const on = s?.on ?? false;
+                const members = ctrl.memberIds;
+                const on = members
+                  ? members.some(m => (st[m] as FlagState | undefined)?.on)
+                  : s?.on ?? false;
+                const toggle = () => members
+                  ? members.forEach(m => setD(m, { on: !on }))
+                  : setD(ctrl.id, { on: !on });
                 return (
                   <div
                     key={ctrl.id}
                     role="button"
                     tabIndex={0}
                     data-control={deviceTag(ctrl.name, ctrl.id, config.controlStateIds)}
-                    onClick={() => setD(ctrl.id, { on: !on })}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setD(ctrl.id, { on: !on }); } }}
+                    onClick={toggle}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}
                     style={{
                       position: 'relative', flex: '0 0 auto', width: 108,
                       borderRadius: 18, overflow: 'hidden', cursor: 'pointer',

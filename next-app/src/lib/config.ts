@@ -248,6 +248,16 @@ function toAppConfig(controls: ControlNodeRaw[]): AppConfig {
     if (!lightsByPlace.has(place)) lightsByPlace.set(place, []);
     lightsByPlace.get(place)!.push({ id: toId(n), name: n.title, kind });
   }
+  // Seasonal lights (holiday decorations) are one switch each for the whole
+  // house, indoor and outdoor, so they get a room of their own rather than
+  // the place a control happens to be filed under.
+  const SEASONAL_CT_TITLES = new Set(['Seasonal Lights Interior', 'Seasonal Lights Exterior']);
+  const seasonalLights = controls
+    .filter(n => SEASONAL_CT_TITLES.has(n.controlFields?.controlType?.nodes[0]?.title ?? ''))
+    .map(n => ({ id: toId(n), name: n.title, kind: 'switch' as const }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (seasonalLights.length) lightsByPlace.set('Seasonal', seasonalLights);
+
   const lightRooms = Array.from(lightsByPlace.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([room, lights]) => ({
@@ -573,9 +583,14 @@ function toAppConfig(controls: ControlNodeRaw[]): AppConfig {
   const poolSaltLevelAvgId   = ctrlIdByTitle('Pool Salt Level (average)'); // {value: N ppm}
 
   // --- Environmental controls (control_variable_environmental = true) -------
-  const environmentalControls = controls
+  const environmentalControls: { id: string; name: string; memberIds?: string[] }[] = controls
     .filter(n => n.controlFields?.controlVariableValueCopy === true)
     .map(n => ({ id: toId(n), name: n.title }));
+  // One tile for all the seasonal lights together. It has no switch of its
+  // own: it reads as on when any of them is on and turns them all on or off.
+  if (seasonalLights.length > 1) {
+    environmentalControls.push({ id: 'seasonal-lights', name: 'Seasonal Lights', memberIds: seasonalLights.map(l => l.id) });
+  }
 
   // --- Garage light scene: the 'Light Scene N Step' control in place 'Garage'
   const garageSceneId = sceneByPlace.get('Garage')?.id ?? null;

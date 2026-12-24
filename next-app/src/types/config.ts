@@ -338,7 +338,8 @@ export interface AppConfig {
   /** Device id of the House Climate variable (WP 488, value 1=Home, 2=Away, 3=Sleep). */
   houseClimateId: string | null;
   /** Controls marked control_variable_environmental=true — shown in the Environments section on HomeScreen. */
-  environmentalControls: Array<{ id: string; name: string }>;
+  /** memberIds: a combined tile with no switch of its own; on when any member is on, toggles them all. */
+  environmentalControls: Array<{ id: string; name: string; memberIds?: string[] }>;
   /** Pool temperature variable (WP 622, eisy0/var/128). State shape: { value: number } °F. */
   poolNodeId: string | null;
   /** Pool chlorinator on/off variable. State shape: { value: number } (1=on, 0=off). */
