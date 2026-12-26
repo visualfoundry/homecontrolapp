@@ -928,8 +928,10 @@ export function HomeScreen() {
                 })();
                 const s = st[ctrl.id] as FlagState | undefined;
                 const members = ctrl.memberIds;
+                // A composite tile is on only when every member is on. Tapping it
+                // from any partial state turns them all on; from all-on, all off.
                 const on = members
-                  ? members.some(m => (st[m] as FlagState | undefined)?.on)
+                  ? members.every(m => (st[m] as FlagState | undefined)?.on)
                   : s?.on ?? false;
                 const toggle = () => members
                   ? members.forEach(m => setD(m, { on: !on }))
