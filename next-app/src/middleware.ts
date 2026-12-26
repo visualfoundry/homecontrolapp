@@ -9,10 +9,13 @@ import {
  *
  * /api/auth/exchange              — excluded (bootstrap that creates the session)
  * /api/auth/passkey/login-*       — excluded (pre-auth; create the session)
+ * /api/spotify/callback           — excluded (checks its own signed state)
  * /api/revalidate                 — excluded (uses REVALIDATE_SECRET, called by WP)
  * /api/auth/passkey/register-*    — protected (must be logged in to enroll)
  */
 export async function middleware(req: NextRequest) {
+  if (req.nextUrl.pathname === '/api/spotify/callback') return NextResponse.next();
+
   const session = req.cookies.get(SESSION_COOKIE)?.value;
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -29,6 +29,8 @@ export interface SpotifyState {
   context: { type: string; uri: string } | null;
   loading: boolean;
   error: string | null;
+  /** Spotify needs signing in again (/api/spotify/login). */
+  loginExpired: boolean;
 }
 
 export interface SpotifyPlaylist {
@@ -158,7 +160,7 @@ const POLL_MS = 5000;
 
 export function useSpotify(deviceId?: string | null) {
   const [state, setState] = useState<SpotifyState>({
-    isPlaying: false, progressMs: 0, track: null, device: null, context: null, loading: true, error: null,
+    isPlaying: false, progressMs: 0, track: null, device: null, context: null, loading: true, error: null, loginExpired: false,
   });
 
   // The device Spotify reports as active. Commands must go to it: forcing the
@@ -196,15 +198,15 @@ export function useSpotify(deviceId?: string | null) {
     try {
       const res = await fetch('/api/spotify', { cache: 'no-store' });
       if (!res.ok) {
-        const { error } = await res.json();
-        setState(prev => ({ ...prev, loading: false, error: error ?? 'Spotify error' }));
+        const { error, loginExpired } = await res.json();
+        setState(prev => ({ ...prev, loading: false, error: error ?? 'Spotify error', loginExpired: !!loginExpired }));
         return;
       }
       const data = await res.json();
       // If the user recently paused, don't let a stale "playing" response override it.
       if (data.isPlaying && Date.now() < pausedUntil.current) return;
       activeDeviceRef.current = data.device?.id ?? null;
-      setState({ isPlaying: data.isPlaying, progressMs: data.progressMs ?? 0, track: data.track, device: data.device, context: data.context ?? null, loading: false, error: null });
+      setState({ isPlaying: data.isPlaying, progressMs: data.progressMs ?? 0, track: data.track, device: data.device, context: data.context ?? null, loading: false, error: null, loginExpired: false });
       if (data.isPlaying) startTicker(); else stopTicker();
     } catch (err) {
       setState(prev => ({ ...prev, loading: false, error: err instanceof Error ? err.message : 'fetch error' }));
@@ -285,7 +287,8 @@ export function useSpotify(deviceId?: string | null) {
 
 // ── useSpotifyLibrary ────────────────────────────────────────────────────────
 
-export function useSpotifyLibrary() {
+/** Reloads when the Spotify login comes back. */
+export function useSpotifyLibrary(loginExpired: boolean) {
   const [playlists, setPlaylists] = useState<SpotifyPlaylist[]>([]);
   const [artists, setArtists] = useState<SpotifyArtist[]>([]);
   const [loading, setLoading] = useState(true);
@@ -300,11 +303,12 @@ export function useSpotifyLibrary() {
         } else {
           setPlaylists(data.playlists ?? []);
           setArtists(data.artists ?? []);
+          setError(null);
         }
         setLoading(false);
       })
       .catch(err => { setError(err.message); setLoading(false); });
-  }, []);
+  }, [loginExpired]);
 
   return { playlists, artists, loading, error };
 }

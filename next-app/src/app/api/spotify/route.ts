@@ -2,7 +2,7 @@
 // POST /api/spotify  — send a playback command { action: 'play'|'pause'|'next'|'prev'|'seek'|'volume'|'play_context', value?: number, context_uri?: string }
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getSpotifyToken } from '@/lib/spotify-token';
+import { getSpotifyToken, spotifyErrorResponse } from '@/lib/spotify-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,10 +81,7 @@ export async function GET() {
       } : null,
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'spotify error' },
-      { status: 500 },
-    );
+    return spotifyErrorResponse(err);
   }
 }
 
@@ -160,9 +157,6 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ error: `Spotify ${res.status}: ${detail}` }, { status: 502 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'spotify command error' },
-      { status: 500 },
-    );
+    return spotifyErrorResponse(err);
   }
 }

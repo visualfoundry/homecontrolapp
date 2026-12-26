@@ -1,7 +1,7 @@
 // GET /api/spotify/library — returns the current user's playlists and followed artists
 
 import { NextResponse } from 'next/server';
-import { getSpotifyToken } from '@/lib/spotify-token';
+import { getSpotifyToken, spotifyErrorResponse } from '@/lib/spotify-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,10 +73,6 @@ export async function GET() {
 
     return NextResponse.json({ playlists, artists });
   } catch (err) {
-
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'library error' },
-      { status: 500 },
-    );
+    return spotifyErrorResponse(err);
   }
 }

@@ -1,7 +1,7 @@
 // GET /api/spotify/devices — list available Spotify Connect devices
 
 import { NextResponse } from 'next/server';
-import { getSpotifyToken } from '@/lib/spotify-token';
+import { getSpotifyToken, spotifyErrorResponse } from '@/lib/spotify-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,9 +34,6 @@ export async function GET() {
       })),
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'devices error' },
-      { status: 500 },
-    );
+    return spotifyErrorResponse(err);
   }
 }

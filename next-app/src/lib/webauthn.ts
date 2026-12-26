@@ -70,8 +70,8 @@ async function hmacVerify(message: string, hexSig: string): Promise<boolean> {
   }
 }
 
-export async function signChallenge(challenge: string): Promise<string> {
-  const expiry = Math.floor(Date.now() / 1000) + CHALLENGE_TTL;
+export async function signChallenge(challenge: string, ttl = CHALLENGE_TTL): Promise<string> {
+  const expiry = Math.floor(Date.now() / 1000) + ttl;
   const payload = `${challenge}|${expiry}`;
   const sig = await hmacHex(payload);
   return `${payload}.${sig}`;

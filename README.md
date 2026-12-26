@@ -72,9 +72,11 @@ WEBAUTHN_RP_NAME=Home Control
 # Spotify (optional — music screen only)
 SPOTIFY_CLIENT_ID=
 SPOTIFY_CLIENT_SECRET=
-SPOTIFY_REFRESH_TOKEN=
-SPOTIFY_REDIRECT_URI=
+SPOTIFY_REFRESH_TOKEN=   # optional; Music → Reconnect Spotify saves a newer one in ~/.hca-spotify.json
 ```
+
+Spotify logins last six months. Register `https://<app host>/api/spotify/callback` as a
+redirect URI in the Spotify developer dashboard so Reconnect Spotify works.
 
 > **Note:** If `STATE_API_BASE_URL` is unset, the `/api/state`, `/api/stream`, and `/api/command` routes return 503. The app renders with config-seeded defaults and no live state updates.
 

@@ -3,7 +3,7 @@
 // without exposing the refresh token or client secret.
 
 import { NextResponse } from 'next/server';
-import { getSpotifyToken } from '@/lib/spotify-token';
+import { getSpotifyToken, spotifyErrorResponse } from '@/lib/spotify-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,9 +12,6 @@ export async function GET() {
     const accessToken = await getSpotifyToken();
     return NextResponse.json({ accessToken });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'token error' },
-      { status: 500 },
-    );
+    return spotifyErrorResponse(err);
   }
 }

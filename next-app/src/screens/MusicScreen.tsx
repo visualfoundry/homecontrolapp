@@ -26,6 +26,13 @@ const miniBtn: React.CSSProperties = {
   WebkitTapHighlightColor: 'transparent',
 };
 
+const chipBtn: React.CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 6,
+  background: 'rgba(255,255,255,0.12)', border: 'none', borderRadius: 20,
+  padding: '5px 10px 5px 8px', cursor: 'pointer', color: 'rgba(255,255,255,0.85)',
+  fontSize: 12, fontWeight: 560, WebkitTapHighlightColor: 'transparent',
+};
+
 const iconBtn: React.CSSProperties = {
   width: 34, height: 34, borderRadius: 10, border: 'none', cursor: 'pointer',
   background: 'var(--icon-bg)', color: 'var(--text2)',
@@ -89,7 +96,7 @@ function LibraryCard({ uri, name, artUrl, sub, artCircle = false, isActive = fal
 export function MusicScreen() {
   const { st, setD, config } = useHC();
   const { sdkPlayer, spotify, dismissMini } = useSpotifyContext();
-  const library = useSpotifyLibrary();
+  const library = useSpotifyLibrary(spotify.loginExpired);
   const [devicePickerOpen, setDevicePickerOpen] = React.useState(false);
   const [availableDevices, setAvailableDevices] = React.useState<SpotifyDevice[]>([]);
   const [devicesLoading, setDevicesLoading] = React.useState(false);
@@ -234,7 +241,7 @@ export function MusicScreen() {
               {spotify.loading && !sdkPlayer.ready ? (
                 <div style={{ fontSize: 13, opacity: 0.6 }}>Connecting…</div>
               ) : spotify.error && !sdkPlayer.ready ? (
-                <div style={{ fontSize: 13, opacity: 0.6 }}>Spotify unavailable</div>
+                <div style={{ fontSize: 13, opacity: 0.6 }}>{spotify.loginExpired ? 'Spotify login expired' : 'Spotify unavailable'}</div>
               ) : displayTrack ? (
                 <>
                   <div style={{ fontSize: 15.5, fontWeight: 660, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -292,19 +299,21 @@ export function MusicScreen() {
           )}
           {/* Device selector chip */}
           <div style={{ padding: '10px 16px 14px' }}>
+            {spotify.loginExpired ? (
+              <button onClick={() => { window.location.href = '/api/spotify/login'; }} style={chipBtn}>
+                <Icon name="speaker" size={13} strokeWidth={2} />
+                Reconnect Spotify
+              </button>
+            ) : (
             <button onClick={devicePickerOpen ? () => setDevicePickerOpen(false) : openDevicePicker}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: 'rgba(255,255,255,0.12)', border: 'none', borderRadius: 20,
-                padding: '5px 10px 5px 8px', cursor: 'pointer', color: 'rgba(255,255,255,0.85)',
-                fontSize: 12, fontWeight: 560, WebkitTapHighlightColor: 'transparent',
-              }}>
+              style={chipBtn}>
               <Icon name="speaker" size={13} strokeWidth={2} />
               {chipDeviceName}
               <span style={{ transform: devicePickerOpen ? 'rotate(180deg)' : 'none', display: 'inline-flex', transition: 'transform 0.2s' }}>
                 <Icon name="chevDown" size={11} strokeWidth={2.5} />
               </span>
             </button>
+            )}
           </div>
           {/* Device picker dropdown */}
           {devicePickerOpen && (
