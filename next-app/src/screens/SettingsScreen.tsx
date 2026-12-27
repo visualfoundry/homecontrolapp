@@ -484,12 +484,11 @@ function PresenceLinks() {
     load();
   }
 
-  function copy(token: string, personId: string) {
-    // Two URLs — arriving and leaving — since that is what a Shortcut needs.
-    const base = `${window.location.origin}/api/presence/${token}`;
-    const text = `Arrive: ${base}?home=1\nLeave:  ${base}?home=0`;
-    navigator.clipboard?.writeText(text).then(
-      () => { setCopied(personId); setTimeout(() => setCopied(null), 2_500); },
+  function copy(token: string, personId: string, home: 0 | 1) {
+    // One bare URL at a time: a Shortcut's URL box silently rejects anything else.
+    const url = `${window.location.origin}/api/presence/${token}?home=${home}`;
+    navigator.clipboard?.writeText(url).then(
+      () => { setCopied(`${personId}:${home}`); setTimeout(() => setCopied(null), 2_500); },
       () => {},
     );
   }
@@ -526,8 +525,13 @@ function PresenceLinks() {
           </div>
           {r.token ? (
             <>
-              <button onClick={() => copy(r.token!, r.personId)} style={smallPill}>
-                {copied === r.personId ? 'Copied' : 'Copy links'}
+              <button onClick={() => copy(r.token!, r.personId, 0)} style={smallPill}
+                aria-label={`Copy ${r.name}'s Leave link`}>
+                {copied === `${r.personId}:0` ? 'Copied' : 'Leave'}
+              </button>
+              <button onClick={() => copy(r.token!, r.personId, 1)} style={smallPill}
+                aria-label={`Copy ${r.name}'s Arrive link`}>
+                {copied === `${r.personId}:1` ? 'Copied' : 'Arrive'}
               </button>
               <button onClick={() => revoke(r.personId)} disabled={busy === r.personId}
                 style={{ ...smallPill, background: 'var(--icon-bg)', color: 'var(--red)' }}>
