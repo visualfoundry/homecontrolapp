@@ -9,18 +9,18 @@
 // console can drop a client briefly — so away waits for a grace period of silence.
 // Getting this backwards means the house declares everyone out while they are
 // asleep upstairs.
+//
+// Wi-Fi also defers to a fresh geofence report; see lib/presence-sweep.ts.
 
 import { type NextRequest, NextResponse } from 'next/server';
 import { listClients } from '@/lib/unifi-network';
 import {
-  deviceMap, macsSeen, noteMacsSeen, applyPresence, currentPresence, manualHoldActive,
+  deviceMap, macsSeen, noteMacsSeen, applyPresence, currentPresence, lastReadings, recordReading,
 } from '@/lib/presence';
+import { decideSweep } from '@/lib/presence-sweep';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-/** Silence before a device counts as gone. */
-const AWAY_AFTER_MS = 12 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
   const key = req.headers.get('x-hca-internal-key');
@@ -38,6 +38,8 @@ export async function POST(req: NextRequest) {
 
   const now = Date.now();
   const present = new Set(clients.filter(c => !c.wired).map(c => c.mac));
+  // Read before this pass is noted, so a phone that was missing and is back shows.
+  const seenBefore = macsSeen();
   noteMacsSeen([...present], now);
 
   // A MAC we have never observed has no clock to measure silence against, and
@@ -48,23 +50,30 @@ export async function POST(req: NextRequest) {
   const unclocked = Object.values(devices).flat().filter(m => !present.has(m) && !known[m]);
   if (unclocked.length) noteMacsSeen(unclocked, now);
 
-  const seen = macsSeen();
   // What the EISY says now, not what we remember saying. Anything else can move
   // these variables, and a sweep that trusts its own memory would go quiet
   // instead of correcting a value some other writer left wrong.
   const actual = await currentPresence();
+  const last = lastReadings();
   const changed: Array<{ personId: string; home: boolean }> = [];
 
   for (const [personId, macs] of Object.entries(devices)) {
-    const anyPresent = macs.some(m => present.has(m));
-    const quietFor = Math.min(...macs.map(m => now - (seen[m] ?? 0)));
-    const home = anyPresent ? true : quietFor < AWAY_AFTER_MS ? null : false;
-    if (home === null) continue; // inside the grace window — leave it alone
+    const decision = decideSweep({
+      now,
+      present: macs.some(m => present.has(m)),
+      // Never seen before counts as seen now, for the reason above.
+      lastSeen: Math.max(...macs.map(m => seenBefore[m] ?? now)),
+      actual: actual[personId],
+      last: last[personId],
+    });
 
-    // Already correct on the EISY — nothing to say.
-    if (actual[personId] === home) continue;
-    // Someone set this by hand in Who's Home recently: that wins for now.
-    if (manualHoldActive(personId, now)) continue;
+    const reported = actual[personId];
+    if (decision.external && reported !== undefined) {
+      recordReading(personId, { home: reported, source: 'geofence', at: now });
+      console.log(`[presence] ${personId} → ${reported ? 'home' : 'away'} (set on the EISY)`);
+    }
+    const home = decision.set;
+    if (home === undefined) continue;
     if (await applyPresence(personId, home, 'wifi')) {
       changed.push({ personId, home });
     }

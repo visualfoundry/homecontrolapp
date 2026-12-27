@@ -123,23 +123,6 @@ export function recordReading(personId: string, reading: PresenceReading): void 
 }
 
 // ---------------------------------------------------------------------------
-// Manual changes win over Wi-Fi for a while
-//
-// A toggle in Who's Home is someone saying where they are. Without a hold, the
-// next Wi-Fi sweep "corrects" it back within a minute whenever the sweep's
-// evidence disagrees. Geofence and app reports aren't held back: they are
-// evidence too, and an arrival must always get through.
-// ---------------------------------------------------------------------------
-
-export const MANUAL_HOLD_MS = 2 * 60 * 60 * 1000;
-
-/** True while a manual change to this person should keep the sweep away. */
-export function manualHoldActive(personId: string, now = Date.now()): boolean {
-  const last = read().last[personId];
-  return last?.source === 'manual' && now - last.at < MANUAL_HOLD_MS;
-}
-
-// ---------------------------------------------------------------------------
 // Which person a signed-in user is
 // ---------------------------------------------------------------------------
 
