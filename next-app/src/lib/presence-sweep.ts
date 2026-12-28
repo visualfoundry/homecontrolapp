@@ -22,6 +22,8 @@ export const MANUAL_HOLD_MS = 2 * 60 * 60 * 1000;
 const REJOIN_GAP_MS = 150 * 1000;
 /** How long our own "home" may take to show up on the EISY. */
 const WRITE_SETTLE_MS = 3 * 60 * 1000;
+/** A phone's report this fresh may be newer than the EISY value the sweep read. */
+const REPORT_SETTLE_MS = 90 * 1000;
 
 export interface SweepInput {
   now: number;
@@ -54,6 +56,12 @@ export function decideSweep({ now, present, lastSeen, actual, last }: SweepInput
   const settling = last?.source === 'wifi' && last.home && wanted === true
     && now - last.at < WRITE_SETTLE_MS;
   if (actual !== undefined && last && last.home !== actual && !settling) {
+    // A sweep that lands on top of a phone's report reads the EISY from before
+    // it. That is our own change on its way, not someone else's: wait a sweep.
+    if ((last.source === 'geofence' || last.source === 'app') && now - last.at < REPORT_SETTLE_MS) {
+      const rejoined = present && now - lastSeen >= REJOIN_GAP_MS;
+      return last.home && rejoined ? { set: true } : {};
+    }
     // Joining the Wi-Fi after a real absence beats an "away" report.
     if (present && !actual && now - lastSeen >= REJOIN_GAP_MS) {
       return { external: true, set: true };

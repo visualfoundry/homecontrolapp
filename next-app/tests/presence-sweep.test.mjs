@@ -48,3 +48,11 @@ test('first run with nothing recorded', () => {
   assert.deepEqual(run({ present: true, lastSeen: now, actual: false, last: undefined }), { set: true });
   assert.deepEqual(run({ present: true, lastSeen: now, actual: true, last: undefined }), {});
 });
+test('2026-12-28 11:25: a sweep on top of a report does not take the old value as news', () => {
+  assert.deepEqual(run({ present: false, lastSeen: ago(28), actual: false, last: r(true, 'geofence', 0.03) }), {});
+  assert.deepEqual(run({ present: true, lastSeen: ago(1), actual: true, last: r(false, 'geofence', 0.03) }), {});
+  assert.deepEqual(run({ present: true, lastSeen: ago(28), actual: false, last: r(true, 'geofence', 0.03) }), { set: true });
+});
+test('a report the EISY still contradicts later gives way to the EISY', () => {
+  assert.deepEqual(run({ present: false, lastSeen: ago(28), actual: false, last: r(true, 'geofence', 2) }), { external: true });
+});
