@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useHC } from '@/lib/store';
-import { Icon } from '@/components/Icon';
+import { AlertBanner } from '@/components/AlertBanner';
 import type { LeakSensorState } from '@/types/state';
 
 /** Sensors are named "<Place> Water Leak" in WP — the banner already says what
@@ -30,30 +30,12 @@ export function LeakAlertBanner() {
     : `${wet.map(s => placeOf(s.name)).slice(0, 2).join(', ')}${wet.length > 2 ? ` +${wet.length - 2}` : ''}`;
 
   return (
-    <button
+    <AlertBanner
+      icon="droplet"
+      title={wet.length > 1 ? `${wet.length} water leaks detected` : 'Water leak detected'}
+      detail={where}
       onClick={() => go('leak')}
-      aria-label={`Water detected: ${where}. Open water leak screen.`}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 13, width: '100%',
-        background: 'var(--red)', color: '#fff', textAlign: 'left',
-        border: 'none', borderRadius: 'var(--radius)', padding: '14px 16px',
-        margin: '0 0 14px', cursor: 'pointer', boxShadow: 'var(--shadow)',
-        animation: 'leak-pulse 2.2s ease-in-out infinite',
-      }}
-    >
-      <span style={{ display: 'flex', flexShrink: 0 }}>
-        <Icon name="droplet" size={26} strokeWidth={2.4} fill="rgba(255,255,255,0.3)" />
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 16, fontWeight: 680 }}>
-          {wet.length > 1 ? `${wet.length} water leaks detected` : 'Water leak detected'}
-        </span>
-        <span style={{ display: 'block', fontSize: 13, opacity: 0.9, overflow: 'hidden',
-          textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {where}
-        </span>
-      </span>
-      <Icon name="chevron" size={18} />
-    </button>
+      label={`Water detected: ${where}. Open water leak screen.`}
+    />
   );
 }

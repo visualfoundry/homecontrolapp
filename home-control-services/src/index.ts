@@ -25,7 +25,7 @@ import { PORT, EISY_URLS, POLL_MS, NEXT_APP_URL, HCA_INTERNAL_KEY, HUE_ENABLED, 
 import { startZigbee } from './zigbee.js';
 import { isBatterySilent, noteSensorActivity, startBatteryCheck } from './battery-check.js';
 import { startHueBridge, openLinkWindow, linkStatus } from './hue-bridge.js';
-import { getNodeStatus, getVariables, sendNodeCommand, setVariable } from './eisy-client.js';
+import { getNodeName, getNodeStatus, getVariables, sendNodeCommand, setVariable } from './eisy-client.js';
 import { applyPatch, getSnapshot, subscribe } from './state-store.js';
 import {
   notePollOk, notePollFailed, noteCommandFailed, noteCommandOk, publishHealth,
@@ -34,6 +34,7 @@ import {
   nodeToState, varToState, patchToNodeCommand,
   type DevicesMap, type NodeCommand,
 } from './state-mapper.js';
+import { ALARM_ID, newTracker, readAlarm, settle, stepAlarm, type AlarmReading } from './house-alarm.js';
 import { readFileSync } from 'node:fs';
 
 // ---------------------------------------------------------------------------
@@ -373,6 +374,72 @@ function checkHouseSecurityAlert(): void {
 }
 
 // ---------------------------------------------------------------------------
+// House alarm sounding — sent to every phone, home or away. See house-alarm.ts.
+// ---------------------------------------------------------------------------
+
+const alarmTrackers = { alarm: newTracker('alarm'), fire: newTracker('fire') };
+
+/** Zone names as set on the EISY, so renaming a zone there is all it takes for
+ *  alerts to say "Front Door". Untouched "Zone 03" names are left out. */
+const zoneNames = new Map<string, string>();
+let zoneNamesAt = 0;
+const ZONE_NAMES_MS = 60 * 60 * 1000;
+
+async function refreshZoneNames(addresses: string[]): Promise<void> {
+  if (Date.now() - zoneNamesAt < ZONE_NAMES_MS) return;
+  zoneNamesAt = Date.now();
+  for (const addr of addresses) {
+    try {
+      const name = await getNodeName(EISY_URLS[ALARM_PARTITION_EISY], addr);
+      if (name && !/^zone\s*\d+$/i.test(name)) zoneNames.set(addr, name);
+      else zoneNames.delete(addr);
+    } catch { /* keep the last known name */ }
+  }
+}
+
+function noteAlarmReading(sounding: AlarmReading): void {
+  applyPatch(ALARM_ID, { ...sounding });
+  for (const t of Object.values(alarmTrackers)) {
+    const now = Date.now();
+    const step = stepAlarm(t, sounding[t.kind], now, sounding.cause);
+    if (!step || alertInFlight.has(step.alertKey)) continue;
+    alertInFlight.add(step.alertKey);
+    if (step.do === 'raise') console.warn(`[alarm] ${t.kind} sounding — notifying`);
+    const sent = step.do === 'raise'
+      ? sendPushAlert(step.title, step.body, {
+          alertKey: step.alertKey, category: 'houseSecurity', urgent: true, resendMinutes: step.resendMinutes,
+        })
+      : clearPushAlert(step.alertKey).then(ok => {
+          if (ok && step.body) {
+            console.warn(`[alarm] ${t.kind} stopped`);
+            void sendPushAlert(step.title, step.body, { category: 'houseSecurity' });
+          }
+          return ok;
+        });
+    void sent.then(ok => {
+      alertInFlight.delete(step.alertKey);
+      if (ok) settle(t, step, now);
+    });
+  }
+}
+
+/** Silence the panel. Sent straight to it, so it works even when the alarm was
+ *  armed at the keypad and House Security already reads off; then House Security
+ *  is set off to match, exactly as its tile does. */
+async function disarmAlarm(): Promise<void> {
+  const baseUrl = EISY_URLS[ALARM_PARTITION_EISY];
+  const { varType, varId } = devices[HOUSE_SECURITY_ID] ?? {};
+  console.log('[command] alarm → DISARM');
+  const [panel, flag] = await Promise.allSettled([
+    sendNodeCommand(baseUrl, ALARM_PARTITION_ADDR, 'DISARM'),
+    varType != null && varId != null ? setVariable(baseUrl, varType, varId, 0) : Promise.resolve(),
+  ]);
+  if (panel.status === 'rejected') throw panel.reason;
+  if (flag.status === 'rejected') throw flag.reason;
+  console.log('[command] alarm DISARM ✓');
+}
+
+// ---------------------------------------------------------------------------
 // Pool chemistry alerts
 //
 // pH, ORP and salt are measured by the OmniLogic body-of-water sensor and
@@ -682,8 +749,12 @@ async function pollEisy(eisyIdx: number): Promise<void> {
   // The alarm panel's own arm mode (Honeywell Vista plugin, partition node on
   // eisy0), carried on the House Security state so the app can say Away or Stay.
   if (eisyIdx === ALARM_PARTITION_EISY) {
-    const st = nodeStatus.get(ALARM_PARTITION_ADDR)?.get('ST');
+    const partition = nodeStatus.get(ALARM_PARTITION_ADDR);
+    const st = partition?.get('ST');
     applyPatch(HOUSE_SECURITY_ID, { armMode: st === undefined ? null : (ALARM_ARM_MODES[st] ?? null) });
+    void refreshZoneNames([...nodeStatus.keys()].filter(a => a.startsWith('n012_zone')));
+    const sounding = readAlarm(nodeStatus, ALARM_PARTITION_ADDR, zoneNames);
+    if (sounding) noteAlarmReading(sounding);
   }
 
   // Integer variables (type 1) + state variables (type 2)
@@ -870,6 +941,23 @@ app.post('/command', (req: Request, res: Response) => {
   const body = req.body as CommandBody;
   if (!body?.target) {
     res.status(400).json({ error: 'Missing target' });
+    return;
+  }
+
+  if (body.target === ALARM_ID) {
+    if (body.action !== 'disarm') {
+      res.status(400).json({ error: 'Unsupported alarm action' });
+      return;
+    }
+    res.status(202).end();
+    disarmAlarm().then(
+      () => noteCommandOk(ALARM_ID),
+      (err: unknown) => {
+        noteCommandFailed(ALARM_ID, err);
+        publishHealth();
+        console.warn('[command] alarm DISARM FAILED:', err instanceof Error ? err.message : err);
+      },
+    );
     return;
   }
 

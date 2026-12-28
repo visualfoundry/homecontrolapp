@@ -110,6 +110,16 @@ export interface HealthState {
   cmdErrAt: string;
 }
 
+/** The alarm panel, published by the state service under `_alarm`. */
+export interface AlarmState {
+  /** The siren is sounding. */
+  alarm: boolean;
+  /** The panel's own fire flag. */
+  fire: boolean;
+  /** What set it off, as a sentence, when the panel says. */
+  cause: string | null;
+}
+
 /** A Harmony hub node. `activity` is the index it is running (0 = Power Off),
  *  which is what `on` is derived from on both sides of the wire. */
 export interface HarmonyHubState {

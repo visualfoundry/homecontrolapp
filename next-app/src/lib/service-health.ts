@@ -75,6 +75,7 @@ export function useServiceHealth(): ServiceHealth | null {
  *  targets with no WP control behind them fall back to a bare noun rather than
  *  showing the user an EISY address. */
 function nameFor(stateId: string, config: AppConfig): string {
+  if (stateId === '_alarm') return 'The alarm panel';
   for (const [configId, sid] of Object.entries(config.controlStateIds)) {
     if (sid === stateId) return config.controlNames[configId] ?? 'That device';
   }

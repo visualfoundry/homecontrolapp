@@ -175,6 +175,15 @@ export async function getNodeDefinitions(
   return out;
 }
 
+/** One node's name — far cheaper than getNodeDefinitions when only a few matter. */
+export async function getNodeName(baseUrl: string, address: string): Promise<string | null> {
+  const xml = await eisyGet(`${baseUrl}/rest/nodes/${encodeURIComponent(address)}`);
+  const parsed = parser.parse(xml) as { nodeInfo?: { node?: unknown } };
+  const node = parsed.nodeInfo?.node;
+  const name = (Array.isArray(node) ? node[0] : node) as { name?: unknown } | undefined;
+  return name?.name == null ? null : String(name.name);
+}
+
 /**
  * GET /rest/profiles — every family's node definitions and editors, as JSON.
  *

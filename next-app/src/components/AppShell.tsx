@@ -22,6 +22,7 @@ import { MiniPlayer } from '@/components/MiniPlayer';
 import { TabBar } from '@/components/TabBar';
 import { Sidebar } from '@/components/Sidebar';
 import { BackButton } from '@/components/BackButton';
+import { AlarmBanner } from '@/components/AlarmBanner';
 import { ServiceHealthStrip } from '@/components/ServiceHealth';
 import { isTabSlot } from '@/lib/sections';
 import type { AppConfig } from '@/types/config';
@@ -218,6 +219,7 @@ function Shell() {
             scrollbarWidth: 'none',
           }}
         >
+          <AlarmBanner />
           <ScreenRenderer id={current} />
         </div>
 
