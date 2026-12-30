@@ -20,6 +20,7 @@ import express, { type Request, type Response } from 'express';
 import cors from 'cors';
 import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PORT, EISY_URLS, POLL_MS, NEXT_APP_URL, HCA_INTERNAL_KEY, HUE_ENABLED, ZIGBEE_ENABLED } from './config.js';
 import { startZigbee } from './zigbee.js';
@@ -34,7 +35,7 @@ import {
   nodeToState, varToState, patchToNodeCommand,
   type DevicesMap, type NodeCommand,
 } from './state-mapper.js';
-import { ALARM_ID, newTracker, readAlarm, readTrouble, readZones, settle, stepAlarm, type AlarmReading } from './house-alarm.js';
+import { ALARM_ID, newTracker, readAlarm, readTrouble, readZones, settle, stepAlarm, type AlarmReading, type ZoneList } from './house-alarm.js';
 import { SecurityLog, type LogKind } from './security-log.js';
 import { readFileSync } from 'node:fs';
 
@@ -51,6 +52,16 @@ try {
   console.log(`[devices] loaded ${Object.keys(devices).length} entries`);
 } catch {
   console.warn('[devices] devices.json not found or invalid — run: npm run export-devices');
+}
+
+// In the home directory, like the security log: Apache serves this folder to the LAN.
+const zoneListPath = process.env.ALARM_ZONES_FILE ?? join(homedir(), '.hca-alarm-zones.json');
+let zoneList: ZoneList = {};
+try {
+  zoneList = JSON.parse(readFileSync(zoneListPath, 'utf8')) as ZoneList;
+  console.log(`[alarm] ${Object.keys(zoneList).length} zones listed`);
+} catch (err) {
+  console.warn('[alarm] zone list unreadable — zones will show by number:', err instanceof Error ? err.message : err);
 }
 
 // ---------------------------------------------------------------------------
@@ -381,9 +392,14 @@ function checkHouseSecurityAlert(): void {
 
 const alarmTrackers = { alarm: newTracker('alarm'), fire: newTracker('fire') };
 
-/** Zone names as set on the EISY, so renaming a zone there is all it takes for
- *  alerts to say "Front Door". Untouched "Zone 03" names are left out. */
-const zoneNames = new Map<string, string>();
+const zoneAddr = (n: number | string) =>
+  ALARM_PARTITION_ADDR.replace(/partition\d+$/, `zone${String(n).padStart(2, '0')}`);
+const listedName = (addr: string) => zoneList[Number(addr.slice(-2))]?.name;
+
+/** Zone names from the zone list. A zone renamed on the EISY goes by that
+ *  name instead; the plugin's own "Zone 03" is not a name. */
+const zoneNames = new Map<string, string>(
+  Object.entries(zoneList).map(([n, z]) => [zoneAddr(n), z.name]));
 let zoneNamesAt = 0;
 const ZONE_NAMES_MS = 60 * 60 * 1000;
 
@@ -393,7 +409,8 @@ async function refreshZoneNames(addresses: string[]): Promise<void> {
   for (const addr of addresses) {
     try {
       const name = await getNodeName(EISY_URLS[ALARM_PARTITION_EISY], addr);
-      if (name && !/^zone\s*\d+$/i.test(name)) zoneNames.set(addr, name);
+      const known = name && !/^zone\s*\d+$/i.test(name) ? name : listedName(addr);
+      if (known) zoneNames.set(addr, known);
       else zoneNames.delete(addr);
     } catch { /* keep the last known name */ }
   }
@@ -433,12 +450,15 @@ function noteZones(nodeStatus: Map<string, Map<string, number>>): void {
   const snap = getSnapshot() as Record<string, { open?: boolean } | undefined>;
   for (const z of readZones(nodeStatus, ALARM_PARTITION_ADDR)) {
     const id = `_zone/${z.n}`;
+    const listed = zoneList[z.n];
     const was = snap[id]?.open;
+    // The panel has gaps in its numbering; one that does something is shown.
+    if (!listed && was === undefined && !z.open && Object.keys(zoneList).length) continue;
     if (was === undefined) zoneSince.set(z.n, z.closedFor === null ? null : Date.now() - z.closedFor);
     else if (was !== z.open) zoneSince.set(z.n, Date.now());
-    const addr = `${ALARM_PARTITION_ADDR.replace(/partition\d+$/, 'zone')}${String(z.n).padStart(2, '0')}`;
     applyPatch(id, {
-      open: z.open, bypassed: z.bypassed, name: zoneNames.get(addr) ?? null, since: zoneSince.get(z.n) ?? null,
+      open: z.open, bypassed: z.bypassed, name: zoneNames.get(zoneAddr(z.n)) ?? null,
+      type: listed?.type ?? null, since: zoneSince.get(z.n) ?? null,
     });
   }
   applyPatch(PANEL_ID, { trouble: readTrouble(nodeStatus, ALARM_PARTITION_ADDR) });
@@ -466,7 +486,11 @@ watchChanges((id, delta) => {
   if (id === HOUSE_SECURITY_ID) { log('security', delta.on); log('panel', delta.armMode); }
   else if (id === ALARM_ID) { log('alarm', delta.alarm); log('fire', delta.fire); }
   else if (id === HOUSE_STATUS_ID) log('mode', delta.value);
-  else if (id.startsWith('_zone/')) log('zone', delta.open);
+  else if (id.startsWith('_zone/')) {
+    // People moving about their own house is not news; with security on it is.
+    const snap = getSnapshot() as Record<string, { on?: boolean } | undefined>;
+    if (zoneList[id.slice(6)]?.type !== 'motion' || snap[HOUSE_SECURITY_ID]?.on) log('zone', delta.open);
+  }
   else if (PERSON_IDS.has(id)) log('person', delta.on);
   else if (devices[id]?.class === 'lock') log('lock', delta.value);
   else if (devices[id]?.class === 'contact-sensor') log('door', delta.open);

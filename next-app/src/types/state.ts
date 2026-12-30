@@ -120,11 +120,16 @@ export interface AlarmState {
   cause: string | null;
 }
 
+export type ZoneType = 'door' | 'window' | 'motion' | 'glass' | 'smoke' | 'heat' | 'detector' | 'power';
+
 /** One alarm-panel zone, published as `_zone/<n>`. */
 export interface ZoneState {
+  /** Faulted: open for a door, movement for a motion sensor, and so on. */
   open: boolean;
+  /** What kind of sensor it is, or null for one not on the panel's list. */
+  type: ZoneType | null;
   bypassed: boolean;
-  /** Its name on the EISY, or null while it still has the plugin's default. */
+  /** Its name, or null when it has none beyond its number. */
   name: string | null;
   /** When it last opened or closed; null if not in the last few days. */
   since: number | null;
@@ -141,7 +146,8 @@ export interface SecurityEvent {
   at: number;
   text: string;
   tone: 'good' | 'warn' | 'bad' | 'idle';
-  icon: 'shield' | 'bell' | 'home' | 'person' | 'away' | 'door' | 'doorOpen' | 'lock' | 'unlock';
+  icon: 'shield' | 'bell' | 'home' | 'person' | 'away' | 'door' | 'doorOpen' | 'lock' | 'unlock'
+    | 'motion' | 'bolt';
   /** Who or what did it, when known. */
   by?: string;
 }

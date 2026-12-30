@@ -76,10 +76,10 @@ export function readAlarm(nodes: Nodes, partition: string, names: Map<string, st
   let cause: string | null = null;
   if (memory > 0) cause = `Triggered by ${nameOf(memory)}.`;
   else if (alarm) {
-    // Not proof, so it isn't worded as such: what is open while it sounds.
+    // Not proof, so it isn't worded as such: what is showing while it sounds.
     const open: string[] = [];
     for (let n = 1; n <= 64; n++) if (nodes.get(zoneNode(n))?.get('ST') === 1) open.push(nameOf(n));
-    if (open.length) cause = `Open now: ${open.join(', ')}.`;
+    if (open.length) cause = `Active now: ${open.join(', ')}.`;
   }
   return { alarm, fire: (props?.get('GV2') ?? 0) > 0, cause };
 }
@@ -87,6 +87,12 @@ export function readAlarm(nodes: Nodes, partition: string, names: Map<string, st
 // ---------------------------------------------------------------------------
 // Zones and panel condition, for the Security page
 // ---------------------------------------------------------------------------
+
+export type ZoneType = 'door' | 'window' | 'motion' | 'glass' | 'smoke' | 'heat' | 'detector' | 'power';
+/** ~/.hca-alarm-zones.json: the panel's own zone list, by zone number. The plugin
+ *  passes on neither the names nor what kind of sensor each one is. Kept out of
+ *  git, as it maps the house's alarm; without it zones go by number. */
+export type ZoneList = Record<string, { name: string; type: ZoneType }>;
 
 /** One alarm zone, published as `_zone/<n>`. */
 export interface ZoneReading { n: number; open: boolean; bypassed: boolean; closedFor: number | null }
@@ -137,7 +143,7 @@ export function stepAlarm(t: AlarmTracker, sounding: boolean, now: number, cause
     t.since ??= now;
     t.lastSounding = now;
   }
-  // A named trigger outranks a list of open doors, and either outlives the siren.
+  // A named trigger outranks a list of active zones, and either outlives the siren.
   if (t.since !== null && cause && !(t.cause?.startsWith('Triggered') && !cause.startsWith('Triggered'))) t.cause = cause;
   const because = t.cause ? ` ${t.cause}` : '';
   if (t.since !== null && now - t.lastSounding < QUIET_MS) {
@@ -146,7 +152,7 @@ export function stepAlarm(t: AlarmTracker, sounding: boolean, now: number, cause
     return { do: 'raise', alertKey, title: copy.title, body: `${copy.raised} ${clock(t.since)}.${because}`, resendMinutes: APP_RESEND_MINUTES };
   }
   if (t.since !== null) {
-    return { do: 'clear', alertKey, title: copy.title, body: `${copy.over} ${clock(t.since)}.${because.replace('Open now', 'Open at the time')}` };
+    return { do: 'clear', alertKey, title: copy.title, body: `${copy.over} ${clock(t.since)}.${because.replace('Active now', 'Active at the time')}` };
   }
   return t.cleared ? null : { do: 'clear', alertKey, title: copy.title, body: null };
 }

@@ -18,3 +18,6 @@ acf-export-*.json
 
 # OS
 .DS_Store
+
+# The house's alarm layout: lives on the server and Greg's Mac, never on GitHub.
+home-control-services/alarm-zones.json

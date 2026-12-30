@@ -31,11 +31,11 @@ test('reads the panel: alarming, fire, and absent is not silence', () => {
 test('names the zone from alarm memory, else what is open', () => {
   assert.equal(read({ ST: 8, GV8: 3 }).cause, 'Triggered by Zone 3.');
   assert.equal(read({ ST: 6, GV8: 3 }, { '02': 1 }, { n012_zone03: 'Front Door' }).cause, 'Triggered by Front Door.');
-  assert.equal(read({ ST: 6 }, { '02': 1, '03': 0, '08': 1 }).cause, 'Open now: Zone 2, Zone 8.');
+  assert.equal(read({ ST: 6 }, { '02': 1, '03': 0, '08': 1 }).cause, 'Active now: Zone 2, Zone 8.');
 });
 test('a trigger learned after the siren stops still reaches the end message', () => {
   const t = newTracker('alarm'); t.cleared = true;
-  settle(t, stepAlarm(t, true, T0, 'Open now: Zone 2.'), T0);
+  settle(t, stepAlarm(t, true, T0, 'Active now: Zone 2.'), T0);
   stepAlarm(t, false, T0 + 5 * S, 'Triggered by Zone 3.');
   stepAlarm(t, false, T0 + 6 * S, null);
   assert.equal(stepAlarm(t, false, T0 + 15 * S).body.replace(/\u202f/g, ' '), 'The house alarm has stopped. It started at 5:20 PM. Triggered by Zone 3.');
@@ -70,6 +70,6 @@ test('a second alarm soon after the first is announced again', () => {
 });
 test('the end message puts open doors in the past', () => {
   const t = newTracker('alarm'); t.cleared = true;
-  settle(t, stepAlarm(t, true, T0, 'Open now: Garage.'), T0);
-  assert.match(stepAlarm(t, false, T0 + 10 * S).body, /Open at the time: Garage\.$/);
+  settle(t, stepAlarm(t, true, T0, 'Active now: Garage.'), T0);
+  assert.match(stepAlarm(t, false, T0 + 10 * S).body, /Active at the time: Garage\.$/);
 });

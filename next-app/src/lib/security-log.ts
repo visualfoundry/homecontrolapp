@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { fetchConfig } from '@/lib/config';
+import { zoneWords } from '@/lib/alarm-zones';
 import { STATE_API_BASE_URL } from '@/lib/state-service';
 import type { AppConfig } from '@/types/config';
 import type { SecurityEvent, ZoneState } from '@/types/state';
@@ -22,7 +23,7 @@ interface LogEntry {
 }
 
 const GROUPS: Record<string, string> = {
-  Security: 'security,panel,alarm,fire,mode,person',
+  Security: 'security,panel,alarm,fire,mode,person,zone',
   Doors: 'zone,door,lock',
 };
 
@@ -50,7 +51,7 @@ export async function isLogged(stateId: string): Promise<boolean> {
   return namesFor(await fetchConfig()).has(stateId);
 }
 
-export function describe(e: LogEntry, names: Map<string, string>): SecurityEvent | null {
+export function describe(e: LogEntry, names: Map<string, string>, types: Map<string, ZoneState['type']> = new Map()): SecurityEvent | null {
   const on = e.value === true;
   const by = e.by ? { by: e.by } : {};
   const say = (text: string, tone: SecurityEvent['tone'], icon: SecurityEvent['icon']): SecurityEvent =>
@@ -70,7 +71,9 @@ export function describe(e: LogEntry, names: Map<string, string>): SecurityEvent
     }
     case 'zone': {
       const name = names.get(e.id) ?? `Zone ${e.id.split('/')[1]}`;
-      return on ? say(`${name} opened`, 'warn', 'doorOpen') : say(`${name} closed`, 'idle', 'door');
+      const w = zoneWords(types.get(e.id));
+      if (on) return say(`${name} ${w.began}`, w.tone, w.iconActive);
+      return w.ended ? say(`${name} ${w.ended}`, 'idle', w.icon) : null;
     }
   }
   const name = names.get(e.id);
@@ -95,10 +98,20 @@ export async function readSecurityLog(group: string | null, limit: number): Prom
   ]);
   if (!logRes.ok) throw new Error(`upstream ${logRes.status}`);
   const names = namesFor(config);
+  const types = new Map<string, ZoneState['type']>();
   if (stateRes.ok) {
     const state = await stateRes.json() as Record<string, ZoneState | undefined>;
-    for (const [id, z] of Object.entries(state)) if (id.startsWith('_zone/') && z?.name) names.set(id, z.name);
+    for (const [id, z] of Object.entries(state)) {
+      if (!id.startsWith('_zone/') || !z) continue;
+      if (z.name) names.set(id, z.name);
+      types.set(id, z.type);
+    }
   }
   const { entries } = await logRes.json() as { entries: LogEntry[] };
-  return entries.flatMap(e => describe(e, names) ?? []).slice(0, limit);
+  // Zones split between the two: ones that open are doors, the rest are security.
+  const belongs = (e: LogEntry) => {
+    if (!group || e.kind !== 'zone') return true;
+    return (zoneWords(types.get(e.id)).icon === 'door') === (group === 'Doors');
+  };
+  return entries.filter(belongs).flatMap(e => describe(e, names, types) ?? []).slice(0, limit);
 }

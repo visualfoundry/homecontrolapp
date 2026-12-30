@@ -15,6 +15,7 @@ import { Segmented } from '@/components/Segmented';
 import { StatusRow, StatusText } from '@/components/StatusRow';
 import { Toggle } from '@/components/Toggle';
 import { dispatchSessionExpired } from '@/lib/auth';
+import { ZONE_GROUPS, zoneWords } from '@/lib/alarm-zones';
 import { deviceTag } from '@/lib/debug';
 import { relativeTime } from '@/lib/format';
 import type { AlarmState, FlagState, PanelState, SecurityEvent, VariableState, ZoneState } from '@/types/state';
@@ -103,7 +104,9 @@ export function SecurityScreen() {
     .map(id => ({ id, n: Number(id.slice(6)), ...(st[id] as unknown as ZoneState) }))
     .sort((a, b) => a.n - b.n)
     .map(z => ({ ...z, label: z.name ?? `Zone ${z.n}` }));
-  const open = zones.filter(z => z.open && !z.bypassed);
+  // Not the motion sensors: they trip all day with people at home, and a Stay
+  // arming ignores them.
+  const open = zones.filter(z => z.open && !z.bypassed && z.type !== 'motion');
 
   const isLocked = (id: string) => (st[id] as VariableState | undefined)?.value === 1;
   const unlocked = config.doorsExterior.filter(d => !isLocked(d.id));
@@ -126,7 +129,7 @@ export function SecurityScreen() {
 
       <Card pad={false}>
         <StatusRow icon="shield" tone={mismatch ? 'warn' : on ? 'good' : 'idle'} name="House Security"
-          detail={mismatch ?? (!on && open.length ? `Open now: ${open.map(z => z.label).join(', ')}` : null)}
+          detail={mismatch ?? (!on && open.length ? `Active now: ${open.map(z => z.label).join(', ')}` : null)}
           last={false} control={deviceTag('House Security', securityId, config.controlStateIds)}>
           <Toggle on={on} aria-label="House Security" onChange={next => setD(securityId, { on: next })} />
         </StatusRow>
@@ -137,23 +140,30 @@ export function SecurityScreen() {
         </StatusRow>
       </Card>
 
-      {zones.length > 0 && (
-        <div style={{ marginTop: 22 }}>
-          <SectionTitle>Alarm Zones</SectionTitle>
-          <Card pad={false}>
-            {zones.map((z, i) => (
-              <StatusRow key={z.id} name={z.label} control={`${z.label} | ${z.id}`}
-                icon={z.open ? 'doorOpen' : 'door'} tone={z.open ? 'warn' : 'good'}
-                detail={z.since ? `${z.open ? 'Opened' : 'Closed'} ${relativeTime(z.since)}` : z.open ? null : 'No recent activity'}
-                last={i === zones.length - 1}>
-                <StatusText tone={z.bypassed ? 'idle' : z.open ? 'warn' : 'good'}>
-                  {z.bypassed ? 'Bypassed' : z.open ? 'Open' : 'Closed'}
-                </StatusText>
-              </StatusRow>
-            ))}
-          </Card>
-        </div>
-      )}
+      {ZONE_GROUPS.map(g => {
+        const items = zones.filter(z => g.types.includes(z.type ?? null));
+        if (!items.length) return null;
+        return (
+          <div key={g.title} style={{ marginTop: 22 }}>
+            <SectionTitle>{`Alarm Zones: ${g.title}`}</SectionTitle>
+            <Card pad={false}>
+              {items.map((z, i) => {
+                const w = zoneWords(z.type);
+                return (
+                  <StatusRow key={z.id} name={z.label} control={`${z.label} | ${z.id}`}
+                    icon={z.open ? w.iconActive : w.icon} tone={z.open ? w.tone : 'good'}
+                    detail={z.since ? `Zone ${z.n} · ${relativeTime(z.since)}` : `Zone ${z.n}`}
+                    last={i === items.length - 1}>
+                    <StatusText tone={z.bypassed ? 'idle' : z.open ? w.tone : 'good'}>
+                      {z.bypassed ? 'Bypassed' : z.open ? w.active : w.quiet}
+                    </StatusText>
+                  </StatusRow>
+                );
+              })}
+            </Card>
+          </div>
+        );
+      })}
 
       {config.doorsExterior.length > 0 && (
         <div style={{ marginTop: 22 }}>
