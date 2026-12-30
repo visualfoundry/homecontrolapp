@@ -14,6 +14,13 @@ import type { PresenceReading } from './presence';
 
 /** Silence before a device counts as gone. */
 export const AWAY_AFTER_MS = 12 * 60 * 1000;
+/** The same, for phones that all went quiet at once: that is what the Wi-Fi
+ *  dropping looks like (2026-12-30, 4:02 AM), and sleeping phones are slow back. */
+export const TOGETHER_AWAY_AFTER_MS = 45 * 60 * 1000;
+/** Last seen within this of each other counts as at once. */
+const TOGETHER_MS = 150 * 1000;
+/** A phone's own "away" this close to it says they really left together. */
+const LEFT_TOGETHER_MS = 15 * 60 * 1000;
 /** How long Wi-Fi defers to a geofence or app report it disagrees with. */
 export const GEOFENCE_HOLD_MS = 10 * 60 * 1000;
 /** A toggle in Who's Home is held longer: someone said where they are. */
@@ -35,6 +42,10 @@ export interface SweepInput {
   actual?: boolean;
   /** The last reading recorded here, from any source. */
   last?: PresenceReading;
+  /** The house is asleep: silence is not taken as anyone leaving. */
+  night?: boolean;
+  /** Went quiet together with someone else; see vanishedTogether. */
+  together?: boolean;
 }
 
 export interface SweepDecision {
@@ -44,11 +55,32 @@ export interface SweepDecision {
   set?: boolean;
 }
 
-export function decideSweep({ now, present, lastSeen, actual, last }: SweepInput): SweepDecision {
+export interface VanishInput {
+  personId: string;
+  present: boolean;
+  lastSeen: number;
+  actual?: boolean;
+  last?: PresenceReading;
+}
+
+/** People still marked home whose phones went quiet at the same moment as
+ *  someone else's, with nobody's phone reporting that it left around then. */
+export function vanishedTogether(people: VanishInput[]): Set<string> {
+  const gone = people.filter(p => !p.present && p.actual === true);
+  const left = people.filter(p => p.last && !p.last.home
+    && (p.last.source === 'geofence' || p.last.source === 'app'));
+  return new Set(gone.filter(p =>
+    gone.some(o => o !== p && Math.abs(o.lastSeen - p.lastSeen) <= TOGETHER_MS)
+    && !left.some(o => Math.abs(o.last!.at - p.lastSeen) <= LEFT_TOGETHER_MS),
+  ).map(p => p.personId));
+}
+
+export function decideSweep({ now, present, lastSeen, actual, last, night, together }: SweepInput): SweepDecision {
   // Someone set this by hand recently: that wins for now.
   if (last?.source === 'manual' && now - last.at < MANUAL_HOLD_MS) return {};
 
-  const wanted = present ? true : now - lastSeen < AWAY_AFTER_MS ? undefined : false;
+  const patience = night ? Infinity : together ? TOGETHER_AWAY_AFTER_MS : AWAY_AFTER_MS;
+  const wanted = present ? true : now - lastSeen < patience ? undefined : false;
 
   // The EISY disagrees with the last thing recorded here, so something else
   // moved it: the ISY Portal geofence writes these variables directly. The one

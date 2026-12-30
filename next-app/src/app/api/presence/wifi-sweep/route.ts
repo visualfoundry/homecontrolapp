@@ -10,14 +10,16 @@
 // Getting this backwards means the house declares everyone out while they are
 // asleep upstairs.
 //
-// Wi-Fi also defers to a fresh geofence report; see lib/presence-sweep.ts.
+// Wi-Fi also defers to a fresh geofence report, never marks anyone away while the
+// house is asleep, and doubts phones that all vanish at once; see
+// lib/presence-sweep.ts.
 
 import { type NextRequest, NextResponse } from 'next/server';
 import { listClients } from '@/lib/unifi-network';
 import {
-  deviceMap, macsSeen, noteMacsSeen, applyPresence, currentPresence, lastReadings, recordReading,
+  deviceMap, macsSeen, noteMacsSeen, applyPresence, currentPresence, houseAsleep, lastAsleep, lastReadings, noteAsleep, recordReading,
 } from '@/lib/presence';
-import { decideSweep } from '@/lib/presence-sweep';
+import { decideSweep, vanishedTogether } from '@/lib/presence-sweep';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,19 +55,29 @@ export async function POST(req: NextRequest) {
   // What the EISY says now, not what we remember saying. Anything else can move
   // these variables, and a sweep that trusts its own memory would go quiet
   // instead of correcting a value some other writer left wrong.
-  const actual = await currentPresence();
+  const [actual, night] = await Promise.all([currentPresence(), houseAsleep()]);
+  if (night) noteAsleep(now);
   const last = lastReadings();
+  const wokeAt = lastAsleep();
   const changed: Array<{ personId: string; home: boolean }> = [];
 
-  for (const [personId, macs] of Object.entries(devices)) {
-    const decision = decideSweep({
-      now,
-      present: macs.some(m => present.has(m)),
-      // Never seen before counts as seen now, for the reason above.
-      lastSeen: Math.max(...macs.map(m => seenBefore[m] ?? now)),
+  const people = Object.entries(devices).map(([personId, macs]) => {
+    const here = macs.some(m => present.has(m));
+    // Never seen before counts as seen now, for the reason above.
+    const seen = Math.max(...macs.map(m => seenBefore[m] ?? now));
+    return {
+      personId,
+      present: here,
+      // Silence is counted from waking up, not from some time in the night.
+      lastSeen: here ? seen : Math.max(seen, wokeAt),
       actual: actual[personId],
       last: last[personId],
-    });
+    };
+  });
+  const together = vanishedTogether(people);
+
+  for (const { personId, ...person } of people) {
+    const decision = decideSweep({ now, ...person, night, together: together.has(personId) });
 
     const reported = actual[personId];
     if (decision.external && reported !== undefined) {

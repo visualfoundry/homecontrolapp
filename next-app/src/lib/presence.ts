@@ -46,6 +46,8 @@ interface Store {
    *  the console's, because the newer UniFi API doesn't report a last-seen for
    *  clients that have dropped off — they simply stop being listed. */
   macSeen?: Record<string, number>;
+  /** Epoch ms of the last sweep that found the house asleep. */
+  asleepAt?: number;
   /** Set from the app ("use my current location"), so nobody has to hand-enter
    *  coordinates into an env file to make distance reports work. */
   home?: HomeCoords;
@@ -59,6 +61,7 @@ function read(): Store {
       last: raw.last ?? {},
       devices: raw.devices ?? {},
       macSeen: raw.macSeen ?? {},
+      ...(raw.asleepAt ? { asleepAt: raw.asleepAt } : {}),
       ...(raw.home ? { home: raw.home } : {}),
     };
   } catch {
@@ -283,4 +286,34 @@ export async function currentPresence(): Promise<Record<string, boolean>> {
   } catch {
     return {};
   }
+}
+
+/** The EISY's House Status variable and its "Sleep" value (val_House_Sleep). */
+const HOUSE_STATUS_ID = 'eisy0/var/1';
+const HOUSE_SLEEP = 4;
+
+/** True while the house is in Sleep mode. False when that can't be read. */
+export async function houseAsleep(): Promise<boolean> {
+  const { STATE_API_BASE_URL } = await import('@/lib/state-service');
+  if (!STATE_API_BASE_URL) return false;
+  try {
+    const res = await fetch(`${STATE_API_BASE_URL}/state`, { cache: 'no-store', signal: AbortSignal.timeout(6_000) });
+    if (!res.ok) return false;
+    const snapshot = await res.json() as Record<string, { value?: number } | undefined>;
+    return snapshot[HOUSE_STATUS_ID]?.value === HOUSE_SLEEP;
+  } catch {
+    return false;
+  }
+}
+
+/** Silence overnight isn't held against a phone in the morning, so the sweep
+ *  needs to know when the house was last asleep. */
+export function lastAsleep(): number {
+  return read().asleepAt ?? 0;
+}
+
+export function noteAsleep(at: number): void {
+  const store = read();
+  store.asleepAt = at;
+  write(store);
 }

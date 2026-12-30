@@ -1,7 +1,7 @@
 // node --test tests/presence-sweep.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decideSweep } from '../src/lib/presence-sweep.ts';
+import { decideSweep, vanishedTogether } from '../src/lib/presence-sweep.ts';
 
 const MIN = 60_000;
 const now = 1_000 * MIN;
@@ -55,4 +55,23 @@ test('2026-12-28 11:25: a sweep on top of a report does not take the old value a
 });
 test('a report the EISY still contradicts later gives way to the EISY', () => {
   assert.deepEqual(run({ present: false, lastSeen: ago(28), actual: false, last: r(true, 'geofence', 2) }), { external: true });
+});
+const p = (personId, lastSeen, o = {}) => ({ personId, present: false, lastSeen: ago(lastSeen), actual: true, last: r(true, 'geofence', 600), ...o });
+test('2026-12-30 04:15: three phones quiet since one Wi-Fi drop are not away', () => {
+  const t = vanishedTogether([p('g', 13), p('j', 13), p('l', 12)]);
+  assert.deepEqual([...t], ['g', 'j', 'l']);
+  assert.deepEqual(run({ ...p('g', 13), together: true }), {});
+  assert.deepEqual(run({ ...p('g', 44), together: true }), {});
+  assert.deepEqual(run({ ...p('g', 45), together: true }), { set: false });
+});
+test('leaving together still works at the usual speed when one phone reports it', () => {
+  assert.equal(vanishedTogether([p('g', 13, { actual: false, last: r(false, 'geofence', 12) }), p('j', 13), p('l', 13)]).size, 0);
+});
+test('phones that go quiet at different times are judged on their own', () => {
+  assert.equal(vanishedTogether([p('g', 13), p('j', 20), p('a', 13, { actual: false, last: r(false, 'wifi', 4000) })]).size, 0);
+});
+test('asleep: silence never means away, but Wi-Fi arrivals and geofences still count', () => {
+  assert.deepEqual(run({ ...p('g', 300), night: true }), {});
+  assert.deepEqual(run({ present: true, lastSeen: ago(300), actual: false, last: r(false, 'wifi', 290), night: true }), { set: true });
+  assert.deepEqual(run({ present: false, lastSeen: ago(300), actual: false, last: r(false, 'geofence', 5), night: true }), {});
 });
