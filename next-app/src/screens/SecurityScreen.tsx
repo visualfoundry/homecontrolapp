@@ -2,7 +2,7 @@
 
 // =============================================================================
 // Security — arm and disarm, what the alarm panel sees, the exterior doors, and
-// a log of what happened. Where House Security notifications lead.
+// a log of what happened. Where alarm notifications lead.
 // =============================================================================
 
 import React from 'react';
@@ -190,28 +190,24 @@ export function SecurityScreen() {
   const panelText = sounding ? 'Going off'
     : mode === 'Exit Delay' ? 'Arming'
     : armed ? `Armed, ${mode}`
-    : open.length ? 'Not ready' : 'Ready';
+    : open.length ? `Not ready: ${open.map(z => z.label).join(', ')}` : 'Ready to arm';
   // The two should agree. When they don't, that is the thing to know.
   const mismatch = security === undefined || sounding || mode === 'Exit Delay' ? null
-    : on && !armed ? 'The alarm panel is not armed'
-    : !on && armed ? 'The alarm panel is still armed'
+    : on && !armed ? 'Switched on, but the panel is not armed'
+    : !on && armed ? 'Switched off, but the panel is still armed'
     : null;
 
   return (
     <div>
       <LargeTitle title="Security"
-        sub={sounding ? 'Alarm going off' : on ? (armed ? `On, armed ${mode}` : 'On') : 'Off'} />
+        sub={sounding ? 'Alarm going off' : on ? 'Alarm on' : 'Alarm off'} />
 
       <Card pad={false}>
-        <StatusRow icon="shield" tone={mismatch ? 'warn' : on ? 'good' : 'idle'} name="House Security"
-          detail={mismatch ?? (!on && open.length ? `Active now: ${open.map(z => z.label).join(', ')}` : 'Turns the house alarm on and off')}
-          last={false} control={deviceTag('House Security', securityId, config.controlStateIds)}>
-          <Toggle on={on} aria-label="House Security" onChange={next => setD(securityId, { on: next })} />
-        </StatusRow>
-        <StatusRow icon="bell" name="House Alarm"
-          tone={sounding ? 'bad' : panel?.trouble ? 'warn' : armed ? 'good' : 'idle'}
-          detail={sounding ? alarm?.cause : panel?.trouble} last={!last}>
-          <StatusText tone={sounding ? 'bad' : armed ? 'good' : open.length ? 'warn' : 'idle'}>{panelText}</StatusText>
+        <StatusRow icon="shield" name="House Alarm" last={!last}
+          tone={sounding ? 'bad' : mismatch || panel?.trouble ? 'warn' : on ? 'good' : 'idle'}
+          detail={sounding ? alarm?.cause ?? panelText : [mismatch ?? panelText, panel?.trouble].filter(Boolean).join(' · ')}
+          control={deviceTag('House Alarm', securityId, config.controlStateIds)}>
+          <Toggle on={on} aria-label="House Alarm" onChange={next => setD(securityId, { on: next })} />
         </StatusRow>
         {last && (
           <StatusRow icon="calendar" tone="idle" name={`Last alarm: ${when(last.at)}`}

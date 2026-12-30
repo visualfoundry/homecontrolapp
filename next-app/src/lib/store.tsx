@@ -306,6 +306,9 @@ function saveScenes(ids: string[]): void {
 // Provider
 // ---------------------------------------------------------------------------
 
+/** Kept by this app, not the device service. */
+const USER_KEYS = new Set(['_favs', '_scenes', '_global']);
+
 export function HCProvider({ children, config }: { children: React.ReactNode; config: AppConfig }) {
   const [st, setSt] = useState<StateMap>(() => {
     const seed: StateMap = {};
@@ -485,8 +488,10 @@ export function HCProvider({ children, config }: { children: React.ReactNode; co
             if (id && id in prev && !(id in live)) preserved[id] = prev[id];
           }
           // Strip user-owned keys from live state — they must never overwrite preserved values.
+          // By name: the service's own '_' keys (_alarm, _zone/<n>, _panel, _health) must
+          // get through, as the stream only repeats them when they change.
           const deviceState = Object.fromEntries(
-            Object.entries(live).filter(([k]) => !k.startsWith('_') && !k.startsWith('auto:')),
+            Object.entries(live).filter(([k]) => !USER_KEYS.has(k) && !k.startsWith('auto:')),
           );
           // Overlay pending optimistic values so a reconnect-triggered reseed doesn't
           // revert in-flight commands before the EISY has confirmed them.

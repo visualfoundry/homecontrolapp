@@ -382,7 +382,7 @@ function checkHouseSecurityAlert(): void {
   if (lastSecurity === undefined) { lastSecurity = on; return; }
   if (on === lastSecurity) return;
   lastSecurity = on;
-  void sendPushAlert('House Security', on ? 'House Security armed.' : 'House Security disarmed.', {
+  void sendPushAlert('House Alarm', on ? 'House Alarm turned on.' : 'House Alarm turned off.', {
     url: SECURITY_URL,
     category: 'houseSecurity',
     onlyWhenAway: true,

@@ -16,7 +16,7 @@ function envIcon(name: string): { icon: IconName; tint: string } {
   if (n.includes('humid'))      return { icon: 'droplet',    tint: '#5B7FE0' };
   if (n.includes('seasonal'))   return { icon: 'bulb',       tint: '#1B7F4B' };
   if (n.includes('holiday'))    return { icon: 'calendar',   tint: '#9B6AB0' };
-  if (n.includes('security'))   return { icon: 'shield',     tint: '#E0483D' };
+  if ((n.includes('security') || n.includes('house alarm')))   return { icon: 'shield',     tint: '#E0483D' };
   if (n.includes('away'))       return { icon: 'away',       tint: '#F0A500' };
   if (n.includes('movie'))      return { icon: 'film',       tint: '#6C5CE7' };
   if (n.includes('pool party')) return { icon: 'poolParty',  tint: '#00AAFF' };

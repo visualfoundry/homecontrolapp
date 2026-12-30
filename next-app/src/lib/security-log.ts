@@ -57,7 +57,7 @@ export function describe(e: LogEntry, names: Map<string, string>, types: Map<str
   const say = (text: string, tone: SecurityEvent['tone'], icon: SecurityEvent['icon']): SecurityEvent =>
     ({ at: e.at, text, tone, icon, ...by });
   switch (e.kind) {
-    case 'security': return say(`House Security turned ${on ? 'on' : 'off'}`, on ? 'good' : 'idle', 'shield');
+    case 'security': return say(`House Alarm turned ${on ? 'on' : 'off'}`, on ? 'good' : 'idle', 'shield');
     case 'panel':
       if (e.value === null) return say('Alarm disarmed', 'idle', 'shield');
       // Passing states: the arming that follows, or the alarm itself, says it.

@@ -661,7 +661,7 @@ function EnvScene({ name }: { name: string }) {
   if (n.includes('movie'))      return <MovieNightScene />;
   if (n.includes('pool party')) return <PoolPartyScene />;
   if (n.includes('holiday') || n.includes('seasonal')) return <HolidayScene />;
-  if (n.includes('security'))   return <SecurityScene />;
+  if ((n.includes('security') || n.includes('house alarm')))   return <SecurityScene />;
   if (n.includes('away'))       return <AwayScene />;
   if (n.includes('temp'))       return <TempScene />;
   if (n.includes('humid'))      return <HumidScene />;
@@ -920,7 +920,7 @@ export function HomeScreen() {
                   if (n.includes('humid'))    return { icon: 'droplet',  tint: '#5B7FE0' };
                   if (n.includes('seasonal')) return { icon: 'bulb',     tint: '#1B7F4B' }; // Christmas pine green
                   if (n.includes('holiday'))  return { icon: 'calendar', tint: '#9B6AB0' };
-                  if (n.includes('security')) return { icon: 'shield',   tint: '#E0483D' };
+                  if ((n.includes('security') || n.includes('house alarm'))) return { icon: 'shield',   tint: '#E0483D' };
                   if (n.includes('away'))     return { icon: 'away',     tint: '#F0A500' };
                   if (n.includes('movie'))    return { icon: 'film',       tint: '#6C5CE7' };
                   if (n.includes('pool party')) return { icon: 'poolParty',  tint: '#00AAFF' };

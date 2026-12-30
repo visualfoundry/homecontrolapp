@@ -572,7 +572,7 @@ export function SettingsScreen() {
   ].filter(Boolean) as { key: keyof NotificationPrefs; label: string; desc: string }[];
 
   const statusRows: { key: keyof NotificationPrefs; label: string; desc: string }[] = [
-    { key: 'houseSecurity', label: 'House Security', desc: 'Alert when House Security is armed or disarmed' },
+    { key: 'houseSecurity', label: 'House Alarm', desc: 'Alert when the house alarm is turned on or off' },
     { key: 'whoIsHome',     label: "Who's Home",     desc: "Alert when someone's presence status changes" },
     { key: 'houseMode',     label: 'House Mode',     desc: 'Alert when the time-of-day mode changes (Morning, Day, Evening, Night)' },
   ];
