@@ -19,6 +19,18 @@ const TONES: Record<Tone, { background: string; color: string }> = {
   idle: { background: 'var(--icon-bg)', color: 'var(--text2)' },
 };
 
+/** The tinted square at the start of a row; also a cell of the zone grid. */
+export function Chip({ tone, children }: { tone: Tone; children: React.ReactNode }) {
+  return (
+    <div style={{
+      width: 36, height: 36, borderRadius: 10, ...TONES[tone],
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+    }}>
+      {children}
+    </div>
+  );
+}
+
 export function StatusRow({ icon, tone, name, detail, last, control, children }: {
   icon: IconName;
   tone: Tone;
@@ -34,12 +46,8 @@ export function StatusRow({ icon, tone, name, detail, last, control, children }:
       display: 'flex', alignItems: 'center', padding: '13px 16px',
       borderBottom: last ? 'none' : '0.5px solid var(--sep)',
     }}>
-      <div style={{
-        width: 36, height: 36, borderRadius: 10, ...TONES[tone],
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        marginRight: 13, flex: '0 0 auto',
-      }}>
-        <Icon name={icon} size={20} />
+      <div style={{ marginRight: 13, flex: '0 0 auto' }}>
+        <Chip tone={tone}><Icon name={icon} size={20} /></Chip>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 16, fontWeight: 560, color: 'var(--text)' }}>{name}</div>

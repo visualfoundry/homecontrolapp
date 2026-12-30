@@ -120,6 +120,9 @@ export interface AlarmState {
   cause: string | null;
 }
 
+/** The latest alarm, published as `_alarm_last`. */
+export interface LastAlarmState { at: number; cause: string | null }
+
 export type ZoneType = 'door' | 'window' | 'motion' | 'glass' | 'smoke' | 'heat' | 'detector' | 'power';
 
 /** One alarm-panel zone, published as `_zone/<n>`. */

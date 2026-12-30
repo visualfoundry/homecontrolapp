@@ -35,7 +35,10 @@ import {
   nodeToState, varToState, patchToNodeCommand,
   type DevicesMap, type NodeCommand,
 } from './state-mapper.js';
-import { ALARM_ID, newTracker, readAlarm, readTrouble, readZones, settle, stepAlarm, type AlarmReading, type ZoneList } from './house-alarm.js';
+import {
+  ALARM_ID, causeText, causeValue, newCause, newTracker, readAlarm, readTrouble, readZones, settle, stepAlarm, stepCause,
+  type AlarmReading, type ZoneList,
+} from './house-alarm.js';
 import { SecurityLog, type LogKind } from './security-log.js';
 import { readFileSync } from 'node:fs';
 
@@ -416,8 +419,30 @@ async function refreshZoneNames(addresses: string[]): Promise<void> {
   }
 }
 
-function noteAlarmReading(sounding: AlarmReading): void {
-  applyPatch(ALARM_ID, { ...sounding });
+const alarmCause = newCause();
+/** How the panel was armed, before an alarm took the word's place. */
+let armedAs: string | null = null;
+/** When each zone was last seen to open. */
+const zoneOpenedAt = new Map<number, number>();
+const zoneName = (n: number) => zoneNames.get(zoneAddr(n)) ?? `Zone ${n}`;
+
+function noteAlarmReading(reading: AlarmReading): void {
+  const snap = getSnapshot() as Record<string, { armMode?: string | null; open?: boolean } | undefined>;
+  const mode = snap[HOUSE_SECURITY_ID]?.armMode;
+  if (!reading.alarm && !reading.fire && mode !== undefined && mode !== 'Alarm') armedAs = mode;
+  const zones = Object.keys(snap).filter(id => id.startsWith('_zone/')).map(id => {
+    const n = Number(id.slice(6));
+    return { n, open: snap[id]?.open ?? false, openedAt: zoneOpenedAt.get(n) ?? null, motion: zoneList[n]?.type === 'motion' };
+  });
+  const learned = stepCause(alarmCause, reading, zones, armedAs === 'Stay' || armedAs === 'Instant', Date.now());
+  const cause = alarmCause.since === null ? null : causeText(causeValue(alarmCause), zoneName);
+  const sounding = { alarm: reading.alarm, fire: reading.fire, cause };
+  applyPatch(ALARM_ID, sounding);
+  if (learned) {
+    securityLog.add('cause', ALARM_ID, causeValue(alarmCause));
+    applyPatch(LOG_MARK_ID, { at: Date.now() });
+    publishLastAlarm();
+  }
   for (const t of Object.values(alarmTrackers)) {
     const now = Date.now();
     const step = stepAlarm(t, sounding[t.kind], now, sounding.cause);
@@ -456,6 +481,7 @@ function noteZones(nodeStatus: Map<string, Map<string, number>>): void {
     if (!listed && was === undefined && !z.open && Object.keys(zoneList).length) continue;
     if (was === undefined) zoneSince.set(z.n, z.closedFor === null ? null : Date.now() - z.closedFor);
     else if (was !== z.open) zoneSince.set(z.n, Date.now());
+    if (z.open && !was) zoneOpenedAt.set(z.n, Date.now());
     applyPatch(id, {
       open: z.open, bypassed: z.bypassed, name: zoneNames.get(zoneAddr(z.n)) ?? null,
       type: listed?.type ?? null, since: zoneSince.get(z.n) ?? null,
@@ -477,6 +503,18 @@ const PERSON_IDS = new Set(['44', '45', '46', '47', '50'].map(n => `eisy0/var/${
 
 const securityLog = new SecurityLog();
 
+/** The latest alarm and what is known of its cause, from the log so that it
+ *  outlives a restart. */
+const LAST_ALARM_ID = '_alarm_last';
+function publishLastAlarm(): void {
+  let cause: string | null = null;
+  for (const e of securityLog.recent(100, new Set(['alarm', 'fire', 'cause']))) {
+    if (e.kind === 'cause') cause ??= causeText(String(e.value), zoneName);
+    else if (e.value === true) { applyPatch(LAST_ALARM_ID, { at: e.at, cause }); return; }
+  }
+}
+publishLastAlarm();
+
 watchChanges((id, delta) => {
   const log = (kind: LogKind, value: unknown) => {
     if (value === undefined) return;
@@ -484,7 +522,7 @@ watchChanges((id, delta) => {
     applyPatch(LOG_MARK_ID, { at: Date.now() });
   };
   if (id === HOUSE_SECURITY_ID) { log('security', delta.on); log('panel', delta.armMode); }
-  else if (id === ALARM_ID) { log('alarm', delta.alarm); log('fire', delta.fire); }
+  else if (id === ALARM_ID) { log('alarm', delta.alarm); log('fire', delta.fire); if (delta.alarm || delta.fire) publishLastAlarm(); }
   else if (id === HOUSE_STATUS_ID) log('mode', delta.value);
   else if (id.startsWith('_zone/')) {
     // People moving about their own house is not news; with security on it is.
@@ -827,10 +865,10 @@ async function pollEisy(eisyIdx: number): Promise<void> {
     // Missing from one reading is not disarmed; keep what it last said.
     if (st !== undefined) applyPatch(HOUSE_SECURITY_ID, { armMode: ALARM_ARM_MODES[st] ?? null });
     void refreshZoneNames([...nodeStatus.keys()].filter(a => a.startsWith('n012_zone')));
-    const sounding = readAlarm(nodeStatus, ALARM_PARTITION_ADDR, zoneNames);
+    const sounding = readAlarm(nodeStatus, ALARM_PARTITION_ADDR);
     if (sounding) {
+      noteZones(nodeStatus);   // first, so the zone that did it is known
       noteAlarmReading(sounding);
-      noteZones(nodeStatus);
     }
   }
 

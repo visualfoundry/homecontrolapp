@@ -23,7 +23,7 @@ interface LogEntry {
 }
 
 const GROUPS: Record<string, string> = {
-  Security: 'security,panel,alarm,fire,mode,person,zone',
+  Security: 'security,panel,alarm,fire,cause,mode,person,zone',
   Doors: 'zone,door,lock',
 };
 
@@ -65,6 +65,12 @@ export function describe(e: LogEntry, names: Map<string, string>, types: Map<str
       return say(`Alarm armed, ${String(e.value)}`, 'good', 'shield');
     case 'alarm': return on ? say('House alarm went off', 'bad', 'bell') : say('House alarm stopped', 'idle', 'bell');
     case 'fire':  return on ? say('Fire alarm went off', 'bad', 'bell') : say('Fire alarm stopped', 'idle', 'bell');
+    case 'cause': {
+      const [kind, list = ''] = String(e.value).split(':');
+      const zones = list.split(',').filter(Boolean).map(n => names.get(`_zone/${n}`) ?? `Zone ${n}`);
+      if (!zones.length) return null;
+      return say(kind === 'zone' ? `Alarm triggered by ${zones[0]}` : `Active when it started: ${zones.join(', ')}`, 'bad', 'bell');
+    }
     case 'mode': {
       const mode = MODES[Number(e.value)];
       return mode ? say(`House set to ${mode}`, 'idle', 'home') : null;

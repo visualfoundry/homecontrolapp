@@ -12,13 +12,13 @@ import { CarDoorTile } from '@/components/CarDoorTile';
 import { ExteriorDoorRow } from '@/components/ExteriorDoorRow';
 import { LargeTitle } from '@/components/LargeTitle';
 import { Segmented } from '@/components/Segmented';
-import { StatusRow, StatusText } from '@/components/StatusRow';
+import { Chip, StatusRow, StatusText, type Tone } from '@/components/StatusRow';
 import { Toggle } from '@/components/Toggle';
 import { dispatchSessionExpired } from '@/lib/auth';
 import { ZONE_GROUPS, zoneWords } from '@/lib/alarm-zones';
 import { deviceTag } from '@/lib/debug';
 import { relativeTime } from '@/lib/format';
-import type { AlarmState, FlagState, PanelState, SecurityEvent, VariableState, ZoneState } from '@/types/state';
+import type { AlarmState, FlagState, LastAlarmState, PanelState, SecurityEvent, VariableState, ZoneState } from '@/types/state';
 
 const HOUSE_SECURITY = 'eisy0/var/2';
 const GROUPS = ['Security', 'Doors', 'All'];
@@ -85,6 +85,80 @@ function Activity() {
   );
 }
 
+type Zone = ZoneState & { id: string; n: number; label: string };
+
+const zoneTone = (z: Zone): Tone => z.bypassed ? 'idle' : z.open ? zoneWords(z.type).tone : 'good';
+
+function ZoneRow({ z, last }: { z: Zone; last: boolean }) {
+  const w = zoneWords(z.type);
+  return (
+    <StatusRow name={z.label} control={`${z.label} | ${z.id}`} last={last}
+      icon={z.open ? w.iconActive : w.icon} tone={zoneTone(z)}
+      detail={z.since ? `Zone ${z.n} · ${relativeTime(z.since)}` : `Zone ${z.n}`}>
+      <StatusText tone={zoneTone(z)}>{z.bypassed ? 'Bypassed' : z.open ? w.active : w.quiet}</StatusText>
+    </StatusRow>
+  );
+}
+
+const VIEWS = ['Grid', 'List'];
+
+/** Every zone by number at a glance, as on the alarm's own app, or by name. */
+function Zones({ zones }: { zones: Zone[] }) {
+  const [view, setView] = React.useState(VIEWS[0]);
+  const [picked, setPicked] = React.useState<number | null>(null);
+  const byNumber = new Map(zones.map(z => [z.n, z]));
+  const cells = Array.from({ length: zones[zones.length - 1].n }, (_, i) => i + 1);
+  // Under the grid: the one tapped, and anything active, by name.
+  const named = zones.filter(z => z.n === picked || z.open);
+  return (
+    <div style={{ marginTop: 22 }}>
+      <SectionTitle>Alarm Zones</SectionTitle>
+      <div style={{ marginBottom: 14 }}>
+        <Segmented options={VIEWS} value={view} onChange={setView} aria-label="Show zones as" />
+      </div>
+      {view === 'Grid' ? (
+        <>
+          <Card style={{ padding: '14px 12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8,1fr)', justifyItems: 'center', gap: 4 }}>
+              {cells.map(n => {
+                const z = byNumber.get(n);
+                if (!z) return <Chip key={n} tone="idle">{n}</Chip>;
+                return (
+                  <button key={n} data-control={`${z.label} | ${z.id}`} aria-pressed={n === picked}
+                    aria-label={`Zone ${n}, ${z.label}, ${z.bypassed ? 'bypassed' : z.open ? zoneWords(z.type).active : zoneWords(z.type).quiet}`}
+                    onClick={() => setPicked(p => p === n ? null : n)}
+                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', fontWeight: 640 }}>
+                    <Chip tone={zoneTone(z)}>{n}</Chip>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+          <div style={{ marginTop: 12 }}>
+            <Card pad={false}>
+              {named.map((z, i) => <ZoneRow key={z.id} z={z} last={i === named.length - 1} />)}
+              {named.length === 0 && (
+                <StatusRow icon="check" tone="good" name="All zones clear" detail="Tap a number to see which zone it is" last />
+              )}
+            </Card>
+          </div>
+        </>
+      ) : ZONE_GROUPS.map(g => {
+        const items = zones.filter(z => g.types.includes(z.type ?? null));
+        if (!items.length) return null;
+        return (
+          <div key={g.title} style={{ marginTop: 22 }}>
+            <SectionTitle>{g.title}</SectionTitle>
+            <Card pad={false}>
+              {items.map((z, i) => <ZoneRow key={z.id} z={z} last={i === items.length - 1} />)}
+            </Card>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SecurityScreen() {
   const { st, setD, go, config } = useHC();
 
@@ -93,6 +167,7 @@ export function SecurityScreen() {
   const securityId = ids.find(id => st[id]) ?? ids[0] ?? HOUSE_SECURITY;
   const security = st[securityId] as FlagState | undefined;
   const alarm = st['_alarm'] as AlarmState | undefined;
+  const last = st['_alarm_last'] as unknown as LastAlarmState | undefined;
   const panel = st['_panel'] as unknown as PanelState | undefined;
   const on = security?.on ?? false;
   const mode = security?.armMode ?? null;
@@ -129,41 +204,22 @@ export function SecurityScreen() {
 
       <Card pad={false}>
         <StatusRow icon="shield" tone={mismatch ? 'warn' : on ? 'good' : 'idle'} name="House Security"
-          detail={mismatch ?? (!on && open.length ? `Active now: ${open.map(z => z.label).join(', ')}` : null)}
+          detail={mismatch ?? (!on && open.length ? `Active now: ${open.map(z => z.label).join(', ')}` : 'Turns the house alarm on and off')}
           last={false} control={deviceTag('House Security', securityId, config.controlStateIds)}>
           <Toggle on={on} aria-label="House Security" onChange={next => setD(securityId, { on: next })} />
         </StatusRow>
-        <StatusRow icon="bell" name="Alarm Panel"
+        <StatusRow icon="bell" name="House Alarm"
           tone={sounding ? 'bad' : panel?.trouble ? 'warn' : armed ? 'good' : 'idle'}
-          detail={panel?.trouble} last>
+          detail={sounding ? alarm?.cause : panel?.trouble} last={!last}>
           <StatusText tone={sounding ? 'bad' : armed ? 'good' : open.length ? 'warn' : 'idle'}>{panelText}</StatusText>
         </StatusRow>
+        {last && (
+          <StatusRow icon="calendar" tone="idle" name={`Last alarm: ${when(last.at)}`}
+            detail={last.cause ?? 'The panel did not say what caused it'} last />
+        )}
       </Card>
 
-      {ZONE_GROUPS.map(g => {
-        const items = zones.filter(z => g.types.includes(z.type ?? null));
-        if (!items.length) return null;
-        return (
-          <div key={g.title} style={{ marginTop: 22 }}>
-            <SectionTitle>{`Alarm Zones: ${g.title}`}</SectionTitle>
-            <Card pad={false}>
-              {items.map((z, i) => {
-                const w = zoneWords(z.type);
-                return (
-                  <StatusRow key={z.id} name={z.label} control={`${z.label} | ${z.id}`}
-                    icon={z.open ? w.iconActive : w.icon} tone={z.open ? w.tone : 'good'}
-                    detail={z.since ? `Zone ${z.n} · ${relativeTime(z.since)}` : `Zone ${z.n}`}
-                    last={i === items.length - 1}>
-                    <StatusText tone={z.bypassed ? 'idle' : z.open ? w.tone : 'good'}>
-                      {z.bypassed ? 'Bypassed' : z.open ? w.active : w.quiet}
-                    </StatusText>
-                  </StatusRow>
-                );
-              })}
-            </Card>
-          </div>
-        );
-      })}
+      {zones.length > 0 && <Zones zones={zones} />}
 
       {config.doorsExterior.length > 0 && (
         <div style={{ marginTop: 22 }}>

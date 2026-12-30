@@ -13,7 +13,7 @@ import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export type LogKind = 'security' | 'panel' | 'alarm' | 'fire' | 'zone' | 'door' | 'lock' | 'person' | 'mode';
+export type LogKind = 'security' | 'panel' | 'alarm' | 'fire' | 'cause' | 'zone' | 'door' | 'lock' | 'person' | 'mode';
 
 export interface LogEntry {
   at: number;
