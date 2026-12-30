@@ -3,18 +3,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { LargeTitle } from '@/components/LargeTitle';
 import { Icon } from '@/components/Icon';
+import { relativeTime } from '@/lib/format';
 import { useHC } from '@/lib/store';
 import { CATEGORY_SCREEN, type InAppNotification } from '@/types/config';
 
 const DELETE_W = 72;
-
-function relativeTime(ts: number): string {
-  const diff = Date.now() - ts;
-  if (diff < 60_000) return 'just now';
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  return new Date(ts).toLocaleDateString();
-}
 
 /** Destination screen for a notification, or undefined if it isn't actionable. */
 function destinationOf(n: InAppNotification): string | undefined {

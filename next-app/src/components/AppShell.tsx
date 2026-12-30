@@ -29,6 +29,7 @@ import type { AppConfig } from '@/types/config';
 import { HomeScreen } from '@/screens/HomeScreen';
 import { LightsScreen } from '@/screens/LightsScreen';
 import { DoorsScreen } from '@/screens/DoorsScreen';
+import { SecurityScreen } from '@/screens/SecurityScreen';
 import { GarageScreen } from '@/screens/GarageScreen';
 import { ClimateScreen } from '@/screens/ClimateScreen';
 import { PoolScreen } from '@/screens/PoolScreen';
@@ -86,6 +87,7 @@ const SCREEN_COMPONENTS: Record<string, React.FC> = {
   home:       HomeScreen,
   lights:     LightsScreen,
   doors:      DoorsScreen,
+  security:   SecurityScreen,
   garage:     GarageScreen,
   climate:    ClimateScreen,
   pool:       PoolScreen,

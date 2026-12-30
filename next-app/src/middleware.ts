@@ -41,6 +41,7 @@ export const config = {
     '/api/state',
     '/api/stream',
     '/api/command',
+    '/api/security-log',
     '/api/prefs',
     // Exactly '/api/presence' — the management API. NOT '/api/presence/:path*',
     // which would also catch the geofence webhook, whose whole point is to

@@ -120,6 +120,32 @@ export interface AlarmState {
   cause: string | null;
 }
 
+/** One alarm-panel zone, published as `_zone/<n>`. */
+export interface ZoneState {
+  open: boolean;
+  bypassed: boolean;
+  /** Its name on the EISY, or null while it still has the plugin's default. */
+  name: string | null;
+  /** When it last opened or closed; null if not in the last few days. */
+  since: number | null;
+}
+
+/** The alarm panel's own condition, published as `_panel`. */
+export interface PanelState {
+  /** What it says is wrong with itself, or null. */
+  trouble: string | null;
+}
+
+/** One line of the Security page's activity list. */
+export interface SecurityEvent {
+  at: number;
+  text: string;
+  tone: 'good' | 'warn' | 'bad' | 'idle';
+  icon: 'shield' | 'bell' | 'home' | 'person' | 'away' | 'door' | 'doorOpen' | 'lock' | 'unlock';
+  /** Who or what did it, when known. */
+  by?: string;
+}
+
 /** A Harmony hub node. `activity` is the index it is running (0 = Power Off),
  *  which is what `on` is derived from on both sides of the wire. */
 export interface HarmonyHubState {

@@ -10,6 +10,8 @@
 import { STATE_API_BASE_URL, commandTargetToStateId } from '@/lib/state-service';
 import { type NextRequest, NextResponse } from 'next/server';
 import { sessionUserId } from '@/lib/session-guard';
+import { nameForLog } from '@/lib/presence';
+import { isLogged } from '@/lib/security-log';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +23,8 @@ interface CommandBody {
 
 export async function POST(req: NextRequest) {
   // See /api/state — a revoked session must not still be able to work the house.
-  if (!(await sessionUserId(req))) {
+  const userId = await sessionUserId(req);
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   let body: CommandBody;
@@ -44,7 +47,8 @@ export async function POST(req: NextRequest) {
     const res = await fetch(`${STATE_API_BASE_URL}/command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, target }),
+      // `by` is ours to say, never the caller's.
+      body: JSON.stringify({ ...body, target, by: await isLogged(target) ? await nameForLog(userId) : undefined }),
     });
     return new Response(null, { status: res.status === 202 ? 202 : res.status });
   } catch (err) {

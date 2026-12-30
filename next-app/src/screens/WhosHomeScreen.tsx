@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { useHC } from '@/lib/store';
-import { Icon } from '@/components/Icon';
+import type { IconName } from '@/components/Icon';
+import { StatusRow } from '@/components/StatusRow';
 import { Toggle } from '@/components/Toggle';
 import { Card, SectionTitle } from '@/components/Card';
 import { LargeTitle } from '@/components/LargeTitle';
@@ -23,24 +24,9 @@ function ControlRow({
   last: boolean;
 }) {
   return (
-    <div style={{
-      display: 'flex', alignItems: 'center', padding: '13px 16px',
-      borderBottom: last ? 'none' : '0.5px solid var(--sep)',
-    }}>
-      <div style={{
-        width: 36, height: 36, borderRadius: 10,
-        background: on ? 'var(--green)22' : 'var(--icon-bg)',
-        color: on ? 'var(--green)' : 'var(--text2)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        marginRight: 13, flex: '0 0 auto',
-      }}>
-        <Icon name={icon as Parameters<typeof Icon>[0]['name']} size={20} />
-      </div>
-      <span style={{ flex: 1, fontSize: 16, fontWeight: 560, color: 'var(--text)' }}>
-        {item.name}
-      </span>
+    <StatusRow icon={icon as IconName} tone={on ? 'good' : 'idle'} name={item.name} last={last}>
       <Toggle on={on} onChange={onToggle} />
-    </div>
+    </StatusRow>
   );
 }
 

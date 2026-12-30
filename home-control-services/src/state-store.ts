@@ -13,9 +13,18 @@
 
 type StatePatch = Record<string, unknown>;
 type SseHandler = (chunk: string) => void;
+/** `before` is the state ahead of the change. Never called for a field's first
+ *  reading, so a restart is not mistaken for something happening. */
+type ChangeHandler = (id: string, delta: StatePatch, before: StatePatch) => void;
 
 const state: Record<string, StatePatch> = {};
 const subscribers = new Set<SseHandler>();
+const watchers = new Set<ChangeHandler>();
+
+/** Be told of every change to a value that was already known. */
+export function watchChanges(handler: ChangeHandler): void {
+  watchers.add(handler);
+}
 
 // ---------------------------------------------------------------------------
 // Patch + emit
@@ -43,6 +52,14 @@ export function applyPatch(id: string, patch: StatePatch): void {
     } catch {
       subscribers.delete(handler);
     }
+  }
+
+  // Only fields that already had a value: records fill in over several patches.
+  const known = Object.fromEntries(Object.entries(delta).filter(([k]) => current?.[k] !== undefined));
+  if (!current || Object.keys(known).length === 0) return;
+  for (const watcher of watchers) {
+    try { watcher(id, known, current); }
+    catch (err) { console.warn('[state] watcher failed:', err instanceof Error ? err.message : err); }
   }
 }
 

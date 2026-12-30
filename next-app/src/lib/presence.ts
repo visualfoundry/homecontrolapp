@@ -148,6 +148,20 @@ export async function personForUser(userId: number): Promise<{ id: string; name:
   return hit ? { id: hit.id, name: hit.name } : null;
 }
 
+const firstNames = new Map<number, string>();
+
+/** The signed-in person's name for the security log. Looked up once per user and
+ *  given up on quickly: nobody's command should wait on it. */
+export async function nameForLog(userId: number): Promise<string | undefined> {
+  const known = firstNames.get(userId);
+  if (known) return known;
+  const lookup = personForUser(userId).then(p => {
+    if (p) firstNames.set(userId, p.name);
+    return p?.name;
+  }).catch(() => undefined);
+  return Promise.race([lookup, new Promise<undefined>(r => setTimeout(() => r(undefined), 400))]);
+}
+
 // ---------------------------------------------------------------------------
 // Home coordinates — only needed for coordinate-based reports (the app on
 // resume, or a Shortcut that sends a location instead of an event).
@@ -205,12 +219,14 @@ export async function applyPresence(
   const config = await fetchConfig();
   const stateId = config.controlStateIds[personId];
   if (!stateId || !STATE_API_BASE_URL) return false;
+  // Said in the security log: what noticed them, since nobody tapped anything.
+  const by = source === 'wifi' ? 'Wi-Fi' : source === 'manual' ? undefined : 'phone';
 
   try {
     const res = await fetch(`${STATE_API_BASE_URL}/command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target: stateId, patch: { on: home } }),
+      body: JSON.stringify({ target: stateId, patch: { on: home }, by }),
       signal: AbortSignal.timeout(5_000),
     });
     if (!res.ok && res.status !== 202) return false;

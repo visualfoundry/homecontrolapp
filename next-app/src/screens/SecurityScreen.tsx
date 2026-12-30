@@ -1,0 +1,192 @@
+'use client';
+
+// =============================================================================
+// Security — arm and disarm, what the alarm panel sees, the exterior doors, and
+// a log of what happened. Where House Security notifications lead.
+// =============================================================================
+
+import React from 'react';
+import { useHC } from '@/lib/store';
+import { Card, SectionTitle } from '@/components/Card';
+import { CarDoorTile } from '@/components/CarDoorTile';
+import { ExteriorDoorRow } from '@/components/ExteriorDoorRow';
+import { LargeTitle } from '@/components/LargeTitle';
+import { Segmented } from '@/components/Segmented';
+import { StatusRow, StatusText } from '@/components/StatusRow';
+import { Toggle } from '@/components/Toggle';
+import { dispatchSessionExpired } from '@/lib/auth';
+import { deviceTag } from '@/lib/debug';
+import { relativeTime } from '@/lib/format';
+import type { AlarmState, FlagState, PanelState, SecurityEvent, VariableState, ZoneState } from '@/types/state';
+
+const HOUSE_SECURITY = 'eisy0/var/2';
+const GROUPS = ['Security', 'Doors', 'All'];
+const PAGE = 25;
+
+/** Time of day, with the date in front once it isn't today. */
+function when(at: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? time
+    : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+function Activity() {
+  const { st } = useHC();
+  const mark = (st['_security_log'] as unknown as { at?: number } | undefined)?.at;
+  const [group, setGroup] = React.useState(GROUPS[0]);
+  const [events, setEvents] = React.useState<SecurityEvent[] | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const [shown, setShown] = React.useState(PAGE);
+
+  // Reloads when the service says something was added, a moment later so that a
+  // burst (everyone home, disarm, unlock) is one request.
+  React.useEffect(() => {
+    let current = true;
+    const t = setTimeout(() => {
+      fetch(`/api/security-log${group === 'All' ? '' : `?group=${group}`}`, {
+        cache: 'no-store', signal: AbortSignal.timeout(15_000),
+      }).then(async res => {
+        if (res.status === 401) { dispatchSessionExpired(); return; }
+        if (!res.ok) throw new Error(String(res.status));
+        const body = await res.json() as { events: SecurityEvent[] };
+        if (!current) return;
+        setEvents(body.events);
+        setFailed(false);
+      }).catch(() => { if (current) setFailed(true); });
+    }, events ? 700 : 0);
+    return () => { current = false; clearTimeout(t); };
+  }, [group, mark]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rows = events?.slice(0, shown) ?? [];
+  const more = (events?.length ?? 0) > shown;
+  return (
+    <div style={{ marginTop: 22 }}>
+      <SectionTitle action={more ? 'Show more' : undefined} onAction={() => setShown(n => n + PAGE)}>
+        Activity
+      </SectionTitle>
+      <div style={{ marginBottom: 14 }}>
+        <Segmented options={GROUPS} value={group} aria-label="Show"
+          onChange={g => { setGroup(g); setEvents(null); setShown(PAGE); }} />
+      </div>
+      <Card pad={false}>
+        {rows.map((e, i) => (
+          <StatusRow key={`${e.at}-${i}`} icon={e.icon} tone={e.tone} name={e.text}
+            detail={e.by ? `${when(e.at)} · ${e.by}` : when(e.at)} last={i === rows.length - 1} />
+        ))}
+        {rows.length === 0 && (
+          <StatusRow icon="calendar" tone="idle" last
+            name={failed ? 'Activity could not be loaded' : events ? 'Nothing yet' : 'Loading…'} />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export function SecurityScreen() {
+  const { st, setD, go, config } = useHC();
+
+  // The control's own id, so its tile on Home and this switch stay in step.
+  const ids = Object.keys(config.controlStateIds).filter(id => config.controlStateIds[id] === HOUSE_SECURITY);
+  const securityId = ids.find(id => st[id]) ?? ids[0] ?? HOUSE_SECURITY;
+  const security = st[securityId] as FlagState | undefined;
+  const alarm = st['_alarm'] as AlarmState | undefined;
+  const panel = st['_panel'] as unknown as PanelState | undefined;
+  const on = security?.on ?? false;
+  const mode = security?.armMode ?? null;
+  const armed = mode !== null && mode !== 'Exit Delay' && mode !== 'Alarm';
+  const sounding = !!(alarm?.alarm || alarm?.fire);
+
+  const zones = Object.keys(st)
+    .filter(id => id.startsWith('_zone/'))
+    .map(id => ({ id, n: Number(id.slice(6)), ...(st[id] as unknown as ZoneState) }))
+    .sort((a, b) => a.n - b.n)
+    .map(z => ({ ...z, label: z.name ?? `Zone ${z.n}` }));
+  const open = zones.filter(z => z.open && !z.bypassed);
+
+  const isLocked = (id: string) => (st[id] as VariableState | undefined)?.value === 1;
+  const unlocked = config.doorsExterior.filter(d => !isLocked(d.id));
+  const home = config.people.filter(p => (st[p.id] as FlagState | undefined)?.on && !/ car$/i.test(p.name));
+
+  const panelText = sounding ? 'Going off'
+    : mode === 'Exit Delay' ? 'Arming'
+    : armed ? `Armed, ${mode}`
+    : open.length ? 'Not ready' : 'Ready';
+  // The two should agree. When they don't, that is the thing to know.
+  const mismatch = security === undefined || sounding || mode === 'Exit Delay' ? null
+    : on && !armed ? 'The alarm panel is not armed'
+    : !on && armed ? 'The alarm panel is still armed'
+    : null;
+
+  return (
+    <div>
+      <LargeTitle title="Security"
+        sub={sounding ? 'Alarm going off' : on ? (armed ? `On, armed ${mode}` : 'On') : 'Off'} />
+
+      <Card pad={false}>
+        <StatusRow icon="shield" tone={mismatch ? 'warn' : on ? 'good' : 'idle'} name="House Security"
+          detail={mismatch ?? (!on && open.length ? `Open now: ${open.map(z => z.label).join(', ')}` : null)}
+          last={false} control={deviceTag('House Security', securityId, config.controlStateIds)}>
+          <Toggle on={on} aria-label="House Security" onChange={next => setD(securityId, { on: next })} />
+        </StatusRow>
+        <StatusRow icon="bell" name="Alarm Panel"
+          tone={sounding ? 'bad' : panel?.trouble ? 'warn' : armed ? 'good' : 'idle'}
+          detail={panel?.trouble} last>
+          <StatusText tone={sounding ? 'bad' : armed ? 'good' : open.length ? 'warn' : 'idle'}>{panelText}</StatusText>
+        </StatusRow>
+      </Card>
+
+      {zones.length > 0 && (
+        <div style={{ marginTop: 22 }}>
+          <SectionTitle>Alarm Zones</SectionTitle>
+          <Card pad={false}>
+            {zones.map((z, i) => (
+              <StatusRow key={z.id} name={z.label} control={`${z.label} | ${z.id}`}
+                icon={z.open ? 'doorOpen' : 'door'} tone={z.open ? 'warn' : 'good'}
+                detail={z.since ? `${z.open ? 'Opened' : 'Closed'} ${relativeTime(z.since)}` : z.open ? null : 'No recent activity'}
+                last={i === zones.length - 1}>
+                <StatusText tone={z.bypassed ? 'idle' : z.open ? 'warn' : 'good'}>
+                  {z.bypassed ? 'Bypassed' : z.open ? 'Open' : 'Closed'}
+                </StatusText>
+              </StatusRow>
+            ))}
+          </Card>
+        </div>
+      )}
+
+      {config.doorsExterior.length > 0 && (
+        <div style={{ marginTop: 22 }}>
+          <SectionTitle action={unlocked.length ? 'Lock All' : undefined}
+            onAction={() => unlocked.forEach(d => setD(d.id, { value: 1 }))}>
+            Door Locks
+          </SectionTitle>
+          <Card pad={false}>
+            {config.doorsExterior.map((d, i) => (
+              <ExteriorDoorRow key={d.id} door={d} last={i === config.doorsExterior.length - 1} />
+            ))}
+          </Card>
+        </div>
+      )}
+
+      {config.garageCarDoors.length > 0 && (
+        <div style={{ marginTop: 22 }}>
+          <SectionTitle>Garage Car Doors</SectionTitle>
+          <div className="hca-tile-grid">
+            {config.garageCarDoors.map(d => <CarDoorTile key={d.id} door={d} />)}
+          </div>
+        </div>
+      )}
+
+      <div style={{ marginTop: 22 }}>
+        <SectionTitle action="Edit" onAction={() => go('whoshome')}>Who&apos;s Home</SectionTitle>
+        <Card pad={false}>
+          <StatusRow icon="person" tone={home.length ? 'good' : 'idle'} last
+            name={home.length ? home.map(p => p.name).join(', ') : 'Nobody home'} />
+        </Card>
+      </div>
+
+      <Activity />
+    </div>
+  );
+}

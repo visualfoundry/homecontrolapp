@@ -26,7 +26,7 @@ import { startZigbee } from './zigbee.js';
 import { isBatterySilent, noteSensorActivity, startBatteryCheck } from './battery-check.js';
 import { startHueBridge, openLinkWindow, linkStatus } from './hue-bridge.js';
 import { getNodeName, getNodeStatus, getVariables, sendNodeCommand, setVariable } from './eisy-client.js';
-import { applyPatch, getSnapshot, subscribe } from './state-store.js';
+import { applyPatch, getSnapshot, subscribe, watchChanges } from './state-store.js';
 import {
   notePollOk, notePollFailed, noteCommandFailed, noteCommandOk, publishHealth,
 } from './health.js';
@@ -34,7 +34,8 @@ import {
   nodeToState, varToState, patchToNodeCommand,
   type DevicesMap, type NodeCommand,
 } from './state-mapper.js';
-import { ALARM_ID, newTracker, readAlarm, settle, stepAlarm, type AlarmReading } from './house-alarm.js';
+import { ALARM_ID, newTracker, readAlarm, readTrouble, readZones, settle, stepAlarm, type AlarmReading } from './house-alarm.js';
+import { SecurityLog, type LogKind } from './security-log.js';
 import { readFileSync } from 'node:fs';
 
 // ---------------------------------------------------------------------------
@@ -349,6 +350,7 @@ async function checkLeakAlerts(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 const HOUSE_SECURITY_ID = 'eisy0/var/2';
+const SECURITY_URL = '/?screen=security';
 let lastSecurity: boolean | undefined;
 
 // Partition 1's ST, per the plugin's profile (IX_APA_ST): only the armed and
@@ -367,7 +369,7 @@ function checkHouseSecurityAlert(): void {
   if (on === lastSecurity) return;
   lastSecurity = on;
   void sendPushAlert('House Security', on ? 'House Security armed.' : 'House Security disarmed.', {
-    url: '/?screen=doors',
+    url: SECURITY_URL,
     category: 'houseSecurity',
     onlyWhenAway: true,
   });
@@ -407,12 +409,12 @@ function noteAlarmReading(sounding: AlarmReading): void {
     if (step.do === 'raise') console.warn(`[alarm] ${t.kind} sounding — notifying`);
     const sent = step.do === 'raise'
       ? sendPushAlert(step.title, step.body, {
-          alertKey: step.alertKey, category: 'houseSecurity', urgent: true, resendMinutes: step.resendMinutes,
+          alertKey: step.alertKey, url: SECURITY_URL, category: 'houseSecurity', urgent: true, resendMinutes: step.resendMinutes,
         })
       : clearPushAlert(step.alertKey).then(ok => {
           if (ok && step.body) {
             console.warn(`[alarm] ${t.kind} stopped`);
-            void sendPushAlert(step.title, step.body, { category: 'houseSecurity' });
+            void sendPushAlert(step.title, step.body, { url: SECURITY_URL, category: 'houseSecurity' });
           }
           return ok;
         });
@@ -422,6 +424,53 @@ function noteAlarmReading(sounding: AlarmReading): void {
     });
   }
 }
+
+/** When each zone last opened or closed. The panel only says how long one has
+ *  been closed, and counts in steps, so that seeds this and changes keep it. */
+const zoneSince = new Map<number, number | null>();
+
+function noteZones(nodeStatus: Map<string, Map<string, number>>): void {
+  const snap = getSnapshot() as Record<string, { open?: boolean } | undefined>;
+  for (const z of readZones(nodeStatus, ALARM_PARTITION_ADDR)) {
+    const id = `_zone/${z.n}`;
+    const was = snap[id]?.open;
+    if (was === undefined) zoneSince.set(z.n, z.closedFor === null ? null : Date.now() - z.closedFor);
+    else if (was !== z.open) zoneSince.set(z.n, Date.now());
+    const addr = `${ALARM_PARTITION_ADDR.replace(/partition\d+$/, 'zone')}${String(z.n).padStart(2, '0')}`;
+    applyPatch(id, {
+      open: z.open, bypassed: z.bypassed, name: zoneNames.get(addr) ?? null, since: zoneSince.get(z.n) ?? null,
+    });
+  }
+  applyPatch(PANEL_ID, { trouble: readTrouble(nodeStatus, ALARM_PARTITION_ADDR) });
+}
+
+// ---------------------------------------------------------------------------
+// Security log — see security-log.ts
+// ---------------------------------------------------------------------------
+
+/** The panel's own condition, and a marker that moves when the log grows. */
+const PANEL_ID = '_panel';
+const LOG_MARK_ID = '_security_log';
+const HOUSE_STATUS_ID = 'eisy0/var/1';
+/** The people, as opposed to the dog: Greg, Jeanette, Alex, Laura, a visitor. */
+const PERSON_IDS = new Set(['44', '45', '46', '47', '50'].map(n => `eisy0/var/${n}`));
+
+const securityLog = new SecurityLog();
+
+watchChanges((id, delta) => {
+  const log = (kind: LogKind, value: unknown) => {
+    if (value === undefined) return;
+    securityLog.add(kind, id, value as boolean | number | string | null);
+    applyPatch(LOG_MARK_ID, { at: Date.now() });
+  };
+  if (id === HOUSE_SECURITY_ID) { log('security', delta.on); log('panel', delta.armMode); }
+  else if (id === ALARM_ID) { log('alarm', delta.alarm); log('fire', delta.fire); }
+  else if (id === HOUSE_STATUS_ID) log('mode', delta.value);
+  else if (id.startsWith('_zone/')) log('zone', delta.open);
+  else if (PERSON_IDS.has(id)) log('person', delta.on);
+  else if (devices[id]?.class === 'lock') log('lock', delta.value);
+  else if (devices[id]?.class === 'contact-sensor') log('door', delta.open);
+});
 
 /** Silence the panel. Sent straight to it, so it works even when the alarm was
  *  armed at the keypad and House Security already reads off; then House Security
@@ -751,10 +800,14 @@ async function pollEisy(eisyIdx: number): Promise<void> {
   if (eisyIdx === ALARM_PARTITION_EISY) {
     const partition = nodeStatus.get(ALARM_PARTITION_ADDR);
     const st = partition?.get('ST');
-    applyPatch(HOUSE_SECURITY_ID, { armMode: st === undefined ? null : (ALARM_ARM_MODES[st] ?? null) });
+    // Missing from one reading is not disarmed; keep what it last said.
+    if (st !== undefined) applyPatch(HOUSE_SECURITY_ID, { armMode: ALARM_ARM_MODES[st] ?? null });
     void refreshZoneNames([...nodeStatus.keys()].filter(a => a.startsWith('n012_zone')));
     const sounding = readAlarm(nodeStatus, ALARM_PARTITION_ADDR, zoneNames);
-    if (sounding) noteAlarmReading(sounding);
+    if (sounding) {
+      noteAlarmReading(sounding);
+      noteZones(nodeStatus);
+    }
   }
 
   // Integer variables (type 1) + state variables (type 2)
@@ -935,13 +988,28 @@ interface CommandBody {
   target: string;
   patch?: Record<string, unknown>;
   action?: string;
+  /** Who or what is asking, for the security log. */
+  by?: string;
 }
+
+// GET /security-log?limit=100&kinds=security,alarm — newest first
+app.get('/security-log', (req: Request, res: Response) => {
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+  const kinds = typeof req.query.kinds === 'string' && req.query.kinds
+    ? new Set(req.query.kinds.split(',')) : undefined;
+  res.json({ entries: securityLog.recent(limit, kinds) });
+});
 
 app.post('/command', (req: Request, res: Response) => {
   const body = req.body as CommandBody;
   if (!body?.target) {
     res.status(400).json({ error: 'Missing target' });
     return;
+  }
+
+  if (typeof body.by === 'string' && body.by) {
+    // Turning a sounding alarm off is a House Security change too.
+    securityLog.credit(body.target === ALARM_ID ? HOUSE_SECURITY_ID : body.target, body.by.slice(0, 40));
   }
 
   if (body.target === ALARM_ID) {

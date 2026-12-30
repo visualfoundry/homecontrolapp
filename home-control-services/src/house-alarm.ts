@@ -84,6 +84,45 @@ export function readAlarm(nodes: Nodes, partition: string, names: Map<string, st
   return { alarm, fire: (props?.get('GV2') ?? 0) > 0, cause };
 }
 
+// ---------------------------------------------------------------------------
+// Zones and panel condition, for the Security page
+// ---------------------------------------------------------------------------
+
+/** One alarm zone, published as `_zone/<n>`. */
+export interface ZoneReading { n: number; open: boolean; bypassed: boolean; closedFor: number | null }
+
+/** The panel stops counting here, so this means "that long, or longer". */
+const ZONE_TIMER_MAX_S = 327_675;
+
+export function readZones(nodes: Nodes, partition: string): ZoneReading[] {
+  const prefix = partition.replace(/partition\d+$/, 'zone');
+  const out: ZoneReading[] = [];
+  for (const [addr, props] of nodes) {
+    const st = props.get('ST');
+    if (!addr.startsWith(prefix) || st === undefined) continue;
+    const secs = props.get('GV1');
+    out.push({
+      n: Number(addr.slice(prefix.length)),
+      open: st === 1,
+      bypassed: (props.get('GV0') ?? 0) > 0,
+      closedFor: st === 1 || secs === undefined || secs >= ZONE_TIMER_MAX_S ? null : secs * 1000,
+    });
+  }
+  return out.sort((a, b) => a.n - b.n);
+}
+
+/** What the panel says is wrong with itself; null when nothing is. */
+export function readTrouble(nodes: Nodes, partition: string): string | null {
+  const props = nodes.get(partition);
+  const on = (id: string) => (props?.get(id) ?? 0) > 0;
+  const out = [
+    ...(on('GV6') ? ['No mains power'] : []),
+    ...(on('GV5') ? ['Battery low'] : []),
+  ];
+  if (!out.length && on('GV7')) out.push('Reporting a fault');
+  return out.length ? out.join(' · ') : null;
+}
+
 function clock(ms: number): string {
   return new Intl.DateTimeFormat('en-US', {
     timeZone: process.env.PUSH_TZ || 'America/New_York', hour: 'numeric', minute: '2-digit',
