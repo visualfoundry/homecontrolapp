@@ -3187,6 +3187,48 @@
     "address": "3B 1A A9 3",
     "linkedStateId": "eisy0/var/222"
   },
+  "eisy0/32 A0 FF 3": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "contact-battery",
+    "address": "32 A0 FF 3",
+    "linkedStateId": "eisy0/var/219"
+  },
+  "eisy0/3B 1D B 3": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "contact-battery",
+    "address": "3B 1D B 3",
+    "linkedStateId": "eisy0/var/220"
+  },
+  "eisy0/3B 1C F4 3": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "contact-battery",
+    "address": "3B 1C F4 3",
+    "linkedStateId": "eisy0/var/221"
+  },
+  "eisy0/3B 22 8F 3": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "contact-battery",
+    "address": "3B 22 8F 3",
+    "linkedStateId": "eisy0/var/223"
+  },
+  "eisy0/45 F6 49 3": {
+    "type": "device",
+    "eisyIdx": 0,
+    "class": "contact-battery",
+    "address": "45 F6 49 3",
+    "linkedStateId": "eisy0/var/224"
+  },
+  "eisy3/3B 1A B9 3": {
+    "type": "device",
+    "eisyIdx": 3,
+    "class": "contact-battery",
+    "address": "3B 1A B9 3",
+    "linkedStateId": "eisy3/var/56"
+  },
   "eisy0/ZY009_1": {
     "type": "device",
     "eisyIdx": 0,

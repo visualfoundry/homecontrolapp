@@ -26,7 +26,7 @@ export function isBatterySilent(stateId: string): boolean {
 /**
  * Call with a sensor's new state and a getter for its previous one. A flagged sensor whose motion or
  * open value just changed has demonstrably spoken, so stop calling it silent
- * now rather than at tomorrow's check. The next report is authoritative again.
+ * now rather than at the next check. The next report is authoritative again.
  */
 export function noteSensorActivity(
   stateId: string,
@@ -47,7 +47,29 @@ export function noteSensorActivity(
   }
 }
 
-async function refresh(): Promise<void> {
+/** Last reading of each door sensor's own node, by the door's state id; null = nothing reported yet. */
+const doorReadings = new Map<string, number | null>();
+
+/**
+ * Call with a door sensor's own node reading (undefined when the EISY has none).
+ * Only the sensor itself counts as evidence: the door's variable can also be set
+ * from the app, which says nothing about the battery.
+ */
+export function noteDoorSensorReading(stateId: string, reading: number | undefined): void {
+  const prev = doorReadings.get(stateId);
+  if (reading === undefined) {
+    // Blank after an EISY restart, or missing from one reading: not a report.
+    if (prev === undefined) doorReadings.set(stateId, null);
+    return;
+  }
+  doorReadings.set(stateId, reading);
+  if (prev === undefined || prev === reading) return;
+  if (!silent.has(stateId) || heardSince.has(stateId)) return;
+  heardSince.add(stateId);
+  console.log(`[battery-check] ${stateId} is active again — clearing silent flag`);
+}
+
+export async function refresh(): Promise<void> {
   if (!WP_BASE_URL || !HCA_INTERNAL_KEY) return;
   try {
     const res = await fetch(`${WP_BASE_URL}/wp-json/hca/v1/battery-check`, {
@@ -60,8 +82,11 @@ async function refresh(): Promise<void> {
     const next = new Set(body.devices.filter(d => d.status === 'silent').map(d => d.stateId));
     const added = [...next].filter(id => !silent.has(id));
     silent = next;
-    heardSince.clear();
-    reportAt = Date.parse(body.checkedAt);
+    // The same report read again knows nothing newer; only a fresh check replaces
+    // what has been heard live since.
+    const at = Date.parse(body.checkedAt);
+    if (at !== reportAt) heardSince.clear();
+    reportAt = at;
     if (added.length) console.log(`[battery-check] silent: ${added.join(', ')}`);
   } catch (err) {
     console.warn('[battery-check] refresh failed:', err instanceof Error ? err.message : err);

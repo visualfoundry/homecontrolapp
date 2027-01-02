@@ -24,7 +24,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PORT, EISY_URLS, POLL_MS, NEXT_APP_URL, HCA_INTERNAL_KEY, HUE_ENABLED, ZIGBEE_ENABLED } from './config.js';
 import { startZigbee } from './zigbee.js';
-import { isBatterySilent, noteSensorActivity, startBatteryCheck } from './battery-check.js';
+import { isBatterySilent, noteDoorSensorReading, noteSensorActivity, startBatteryCheck } from './battery-check.js';
 import { startHueBridge, openLinkWindow, linkStatus } from './hue-bridge.js';
 import { getNodeName, getNodeStatus, getVariables, sendNodeCommand, setVariable } from './eisy-client.js';
 import { applyPatch, getSnapshot, subscribe, watchChanges } from './state-store.js';
@@ -772,6 +772,13 @@ async function pollEisy(eisyIdx: number): Promise<void> {
 
   // Nodes (Insteon devices)
   const nodeStatus = await getNodeStatus(baseUrl);
+
+  // Door sensors: a change on the sensor's own node (sub-node 1) proves it is alive.
+  for (const entry of Object.values(devices)) {
+    if (entry.class !== 'contact-battery' || entry.eisyIdx !== eisyIdx || !entry.linkedStateId || !entry.address) continue;
+    noteDoorSensorReading(entry.linkedStateId, nodeStatus.get(entry.address.replace(/ \d+$/, ' 1'))?.get('ST'));
+  }
+
   for (const [address, props] of nodeStatus) {
     const stateId = `eisy${eisyIdx}/${address}`;
     const entry = devices[stateId];
@@ -855,6 +862,9 @@ async function pollEisy(eisyIdx: number): Promise<void> {
     if (entry.class !== 'contact-battery' || entry.eisyIdx !== eisyIdx || !entry.linkedStateId) continue;
     if (nodeStatus.has(entry.address ?? '')) continue;
     if (isBatterySilent(entry.linkedStateId)) applyPatch(entry.linkedStateId, { lowBattery: true });
+    else if ((getSnapshot()[entry.linkedStateId] as { lowBattery?: boolean } | undefined)?.lowBattery) {
+      applyPatch(entry.linkedStateId, { lowBattery: false });   // heard from again
+    }
   }
 
   // The alarm panel's own arm mode (Honeywell Vista plugin, partition node on
@@ -888,7 +898,6 @@ async function pollEisy(eisyIdx: number): Promise<void> {
         next.on = val > 0;
         next.vol = vars.get(entry.volVarId) ?? 0;
       }
-      noteSensorActivity(stateId, () => getSnapshot()[stateId] as Record<string, unknown> | undefined, next as Record<string, unknown>);
       applyPatch(stateId, next);
     }
   }
